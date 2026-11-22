@@ -89,6 +89,13 @@
                         <option value="">— najprv vyber lokáciu —</option>
                     </select>
                 </label>
+                <label>Jazyk otázok
+                    <select id="pf-daily-language">
+                        <option id="pf-daily-language-auto" value="">Automaticky</option>
+                        <option value="sk">Slovenčina</option>
+                        <option value="en">English</option>
+                    </select>
+                </label>
                 <div class="daily-avatar-field">
                     <span class="daily-avatar-field-label">Avatar</span>
                     <input type="hidden" id="pf-avatar-index" name="avatar_index" value="0">
@@ -150,6 +157,7 @@
 
         <section id="panel-leaderboards" class="hidden">
             <div class="daily-card card">
+                <div id="lb-scope" class="daily-hub-actions hidden" role="group" aria-label="Lokácia rebríčka"></div>
                 <div class="daily-lb-tabs-scroll" aria-label="Výber typu rebríčka">
                     <div class="daily-lb-tabs" role="tablist">
                         <button type="button" class="daily-lb-tab active" data-lb="day">Víťaz dňa</button>
@@ -197,6 +205,6 @@
       window.QB_APPCHECK_USE_ENTERPRISE = false;
     </script>
   <!-- ?v= je cache bust pre daily.js; registračná verzia klienta ostáva DAILY_CLIENT_WEB_VERSION. -->
-    <script src="daily.js?v=2026-11-14-profile"></script>
+    <script src="daily.js?v=2026-11-22-question-language"></script>
 </body>
 </html>

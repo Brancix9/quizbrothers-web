@@ -97,6 +97,53 @@ const DAILY_CLIENT_SCHEMA_VERSION = 2;
 const LEADERBOARD_MAX = 50;
 /** Poradie záložiek rebríčkov – musí sedieť s data-lb v HTML (swipe vľavo = ďalšia) */
 const PROFILE_WORLD = '__world__';
+// Release switch; deliberately off. Not Remote Config.
+const LOCATION_LEADERBOARDS_ENABLED = false;
+function leaderboardScopes(profileLocation, enabled = LOCATION_LEADERBOARDS_ENABLED) {
+  const location = String(profileLocation || '').trim() || PROFILE_WORLD;
+  return enabled && location !== PROFILE_WORLD ? [location, PROFILE_WORLD] : [PROFILE_WORLD];
+}
+const locationLeaderboardCache = new Map();
+let locationLeaderboardOwner = '';
+const locationScopeError = () => getDailyQuestionContentLanguage() === 'sk'
+  ? 'Nepodarilo sa načítať rebríček lokácie. Skús to znova.'
+  : 'Could not load this location’s leaderboard. Please try again.';
+
+async function loadLocationLeaderboard(location) {
+  const uid = state.user?.uid || '';
+  const key = `${uid}|${todayStringBratislava()}|${location}`;
+  if (locationLeaderboardOwner !== uid) { locationLeaderboardCache.clear(); locationLeaderboardOwner = uid; }
+  const cached = locationLeaderboardCache.get(key);
+  if (cached && Date.now() - cached.at < 120000) return cached.payload;
+  const result = await firebase.app().functions((typeof window.QB_FUNCTIONS_REGION === 'string' && window.QB_FUNCTIONS_REGION.trim()) || FUNCTIONS_REGION_DEFAULT).httpsCallable('getLeaderboardRealtime')({ location });
+  if (!result.data || result.data.scope !== location) throw new Error('Invalid leaderboard scope');
+  if (state.user?.uid === uid) locationLeaderboardCache.set(key, { at: Date.now(), payload: result.data });
+  return result.data;
+}
+
+function renderLeaderboardScopeControl() {
+  const wrap = $('lb-scope');
+  if (!wrap) return;
+  wrap.replaceChildren();
+  const visible = LOCATION_LEADERBOARDS_ENABLED && !['badges', 'myteam'].includes(state.lbTab);
+  wrap.classList.toggle('hidden', !visible);
+  if (!visible) return;
+  for (const scope of leaderboardScopes(state.profile.location)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn ' + (state.lbScope === scope ? 'btn-primary' : 'btn-secondary');
+    button.textContent = assignmentLabel(scope);
+    button.setAttribute('aria-pressed', String(state.lbScope === scope));
+    button.onclick = async () => {
+      state.lbScope = scope;
+      state.lbScopeGeneration++;
+      renderLeaderboardScopeControl();
+      await renderLeaderboardTab(state.lbTab);
+    };
+    wrap.appendChild(button);
+  }
+}
+
 const PROFILE_NONE = '__none__';
 const hasProfileTeam = (value) => !!String(value || '').trim() && value !== PROFILE_NONE;
 const assignmentLabel = (value) => value === PROFILE_WORLD
@@ -126,7 +173,14 @@ function resolveDailyQuestionContentLanguage(languageCode) {
   return baseCode === 'sk' || baseCode === 'cs' ? 'sk' : 'en';
 }
 
-function getDailyQuestionContentLanguage() {
+const DAILY_QUESTION_LANGUAGE_LABELS = { sk: 'Slovenčina', en: 'English' };
+
+function normalizeDailyQuestionLanguage(value) {
+  return value === 'sk' || value === 'en' ? value : '';
+}
+
+function defaultDailyQuestionLanguage(location) {
+  if (String(location || '').trim().toLowerCase() === 'lukias') return 'sk';
   const browserLanguage =
     typeof navigator !== 'undefined' && Array.isArray(navigator.languages) && navigator.languages.length
       ? navigator.languages[0]
@@ -134,6 +188,15 @@ function getDailyQuestionContentLanguage() {
         ? navigator.language
         : 'en';
   return resolveDailyQuestionContentLanguage(browserLanguage);
+}
+
+function getDailyQuestionContentLanguage() {
+  return state.profile.daily_question_language || defaultDailyQuestionLanguage(state.profile.location);
+}
+
+function updateAutomaticLanguageLabel() {
+  const language = defaultDailyQuestionLanguage($('pf-location').value);
+  $('pf-daily-language-auto').textContent = `Automaticky (${DAILY_QUESTION_LANGUAGE_LABELS[language]})`;
 }
 
 let avatarPickerBuilt = false;
@@ -327,9 +390,13 @@ function parseChampion(docSnap) {
   return list[0] || null;
 }
 
+const emptyProfile = {
+  nickname: '', full_name: '', location: PROFILE_WORLD, team: PROFILE_NONE, avatar_index: 0, daily_question_language: ''
+};
+
 const state = {
   user: null,
-  profile: { nickname: '', full_name: '', location: PROFILE_WORLD, team: PROFILE_NONE, avatar_index: 0 },
+  profile: { ...emptyProfile },
   answeredToday: false,
   /** Na serveri existuje daily_round_locks bez daily_submissions (informatívne; forfeit len pri aktívnom štarte). */
   dailyLockWithoutSubmission: false,
@@ -346,6 +413,8 @@ const state = {
   questionStartMs: 0,
   result: null,
   lbTab: 'day',
+  lbScope: PROFILE_WORLD,
+  lbScopeGeneration: 0,
   locationsLoaded: false,
   /** @type {{ type: string, streakDays?: number }[]} Rovnaká logika ako Android pendingBadgeCongrats */
   pendingBadgeCongrats: [],
@@ -435,8 +504,7 @@ function showPanel(name) {
   state.activePanel = name;
 }
 
-function profileComplete() {
-  const p = state.profile;
+function profileComplete(p = state.profile) {
   return (
     p.nickname.trim() &&
     p.full_name.trim() &&
@@ -610,8 +678,9 @@ async function loadBadgesForCongratsAndMaybeShow() {
 
 async function loadUserProfileDoc(uid) {
   const snap = await db.collection('users').doc(uid).get();
+  if (state.user?.uid !== uid) return;
   if (!snap.exists) {
-    state.profile = { nickname: '', full_name: '', location: PROFILE_WORLD, team: PROFILE_NONE, avatar_index: 0 };
+    state.profile = { ...emptyProfile };
     return;
   }
   const d = snap.data();
@@ -620,14 +689,14 @@ async function loadUserProfileDoc(uid) {
     full_name: String(d.full_name || d.fullName || '').trim(),
     location: String(d.location || PROFILE_WORLD).trim(),
     team: String(d.team ?? d.teamName ?? PROFILE_NONE).trim() || PROFILE_NONE,
-    avatar_index: d.avatar_index != null ? Number(d.avatar_index) : 0
+    avatar_index: d.avatar_index != null ? Number(d.avatar_index) : 0,
+    daily_question_language: normalizeDailyQuestionLanguage(d.daily_question_language)
   };
 }
 
-async function saveUserProfileDoc() {
+async function saveUserProfileDoc(desired) {
   const uid = state.user?.uid;
   if (!uid) return;
-  const desired = { ...state.profile };
   const base = profileEditBase || desired;
   const ref = db.collection('users').doc(uid);
   const canonical = await db.runTransaction(async (tx) => {
@@ -638,14 +707,18 @@ async function saveUserProfileDoc() {
       full_name: String(raw.full_name ?? raw.fullName ?? desired.full_name).trim(),
       location: String(raw.location || PROFILE_WORLD).trim(),
       team: String(raw.team ?? raw.teamName ?? PROFILE_NONE).trim() || PROFILE_NONE,
-      avatar_index: Math.max(0, Math.min(AVATAR_MAX_INDEX, Number(raw.avatar_index) || 0))
+      avatar_index: Math.max(0, Math.min(AVATAR_MAX_INDEX, Number(raw.avatar_index) || 0)),
+      daily_question_language: normalizeDailyQuestionLanguage(raw.daily_question_language)
     };
     const merged = snap.exists ? { ...remote } : { ...desired };
     for (const key of Object.keys(desired)) {
       if (!snap.exists || (desired[key] !== base[key] && remote[key] === base[key])) merged[key] = desired[key];
     }
     if (merged.location === PROFILE_WORLD) merged.team = PROFILE_NONE;
-    const patch = Object.fromEntries(Object.entries(merged).filter(([key, value]) => raw[key] !== value));
+    const patch = Object.fromEntries(Object.entries(merged).filter(([key, value]) => {
+      const previous = key === 'daily_question_language' ? remote[key] : raw[key];
+      return previous !== value;
+    }));
     if ('teamName' in raw && raw.teamName !== merged.team) patch.teamName = merged.team;
     if (Object.keys(patch).length) tx.set(ref, patch, { merge: true });
     return merged;
@@ -659,6 +732,8 @@ function fillProfileBasics() {
   $('pf-nickname').value = state.profile.nickname;
   $('pf-fullname').value = state.profile.full_name;
   $('pf-location').value = state.profile.location;
+  $('pf-daily-language').value = state.profile.daily_question_language;
+  updateAutomaticLanguageLabel();
   const idx = Math.max(0, Math.min(AVATAR_MAX_INDEX, Number(state.profile.avatar_index) || 0));
   state.profile.avatar_index = idx;
   $('pf-avatar-index').value = String(idx);
@@ -1321,13 +1396,17 @@ async function startQuestionFlow() {
 }
 
 /** Po await Firestore: neprepisovať DOM, ak už používateľ prepol záložku alebo odišiel z panelu. */
-function lbLeaderboardRenderStillValid(forTab) {
+function lbLeaderboardRenderStillValid(forTab, scope = state.lbScope, generation = state.lbScopeGeneration) {
+  if (scope !== state.lbScope || generation !== state.lbScopeGeneration) return false;
   if (state.lbTab !== forTab) return false;
   const p = $('panel-leaderboards');
   return !!(p && !p.classList.contains('hidden'));
 }
 
 async function renderLeaderboardTab(forTab) {
+  const scope = state.lbScope;
+  const generation = state.lbScopeGeneration;
+  renderLeaderboardScopeControl();
   const content = $('lb-content');
   const ch = $('lb-champions');
   if (!content || !ch) return;
@@ -1335,12 +1414,20 @@ async function renderLeaderboardTab(forTab) {
   content.textContent = 'Načítavam…';
 
   try {
+    const local = LOCATION_LEADERBOARDS_ENABLED && scope !== PROFILE_WORLD && !['badges', 'myteam'].includes(forTab);
+    const payload = local ? await loadLocationLeaderboard(scope) : null;
+    if (!lbLeaderboardRenderStillValid(forTab, scope, generation)) return;
+    const fields = { daily_today: 'dailyToday', daily_yesterday: 'dailyPrevious', weekly_stats: 'weekly',
+      weekly_previous: 'weeklyPrevious', monthly_stats: 'monthly', monthly_previous: 'monthlyPrevious', streak_stats: 'streak' };
+    const readLeaderboardDoc = (name) => local
+      ? Promise.resolve({ exists: true, data: () => payload[fields[name]] || { entries: [] } })
+      : db.collection('leaderboards').doc(name).get();
     if (forTab === 'day') {
       const [todayDoc, yestDoc] = await Promise.all([
-        db.collection('leaderboards').doc('daily_today').get(),
-        db.collection('leaderboards').doc('daily_yesterday').get()
+        readLeaderboardDoc('daily_today'),
+        readLeaderboardDoc('daily_yesterday')
       ]);
-      if (!lbLeaderboardRenderStillValid(forTab)) return;
+      if (!lbLeaderboardRenderStillValid(forTab, scope, generation)) return;
       const y = parseChampion(yestDoc);
       if (y) {
         ch.innerHTML = `<div class="daily-champ-row"><span class="daily-champ-label">Víťaz včera</span><span class="daily-champ-value">${escapeHtml(y.nickname)} <span class="daily-champ-sep">·</span> <span class="daily-champ-pts">${y.points} b.</span></span></div>`;
@@ -1348,10 +1435,10 @@ async function renderLeaderboardTab(forTab) {
       content.innerHTML = renderEntryList(parseLeaderboardEntries(todayDoc), true);
     } else if (forTab === 'week') {
       const [wDoc, pDoc] = await Promise.all([
-        db.collection('leaderboards').doc('weekly_stats').get(),
-        db.collection('leaderboards').doc('weekly_previous').get()
+        readLeaderboardDoc('weekly_stats'),
+        readLeaderboardDoc('weekly_previous')
       ]);
-      if (!lbLeaderboardRenderStillValid(forTab)) return;
+      if (!lbLeaderboardRenderStillValid(forTab, scope, generation)) return;
       const prev = parseChampion(pDoc);
       if (prev) {
         ch.innerHTML = `<div class="daily-champ-row"><span class="daily-champ-label">Víťaz minulého týždňa</span><span class="daily-champ-value">${escapeHtml(prev.nickname)}${prev.points != null ? ` <span class="daily-champ-sep">·</span> <span class="daily-champ-pts">${prev.points} b.</span>` : ''}</span></div>`;
@@ -1359,33 +1446,33 @@ async function renderLeaderboardTab(forTab) {
       content.innerHTML = renderEntryList(parseLeaderboardEntries(wDoc), true);
     } else if (forTab === 'month') {
       const [mDoc, pDoc] = await Promise.all([
-        db.collection('leaderboards').doc('monthly_stats').get(),
-        db.collection('leaderboards').doc('monthly_previous').get()
+        readLeaderboardDoc('monthly_stats'),
+        readLeaderboardDoc('monthly_previous')
       ]);
-      if (!lbLeaderboardRenderStillValid(forTab)) return;
+      if (!lbLeaderboardRenderStillValid(forTab, scope, generation)) return;
       const prev = parseChampion(pDoc);
       if (prev) {
         ch.innerHTML = `<div class="daily-champ-row"><span class="daily-champ-label">Víťaz minulého mesiaca</span><span class="daily-champ-value">${escapeHtml(prev.nickname)}${prev.points != null ? ` <span class="daily-champ-sep">·</span> <span class="daily-champ-pts">${prev.points} b.</span>` : ''}</span></div>`;
       }
       content.innerHTML = renderEntryList(parseLeaderboardEntries(mDoc), true);
     } else if (forTab === 'streak') {
-      const sDoc = await db.collection('leaderboards').doc('streak_stats').get();
-      if (!lbLeaderboardRenderStillValid(forTab)) return;
+      const sDoc = await readLeaderboardDoc('streak_stats');
+      if (!lbLeaderboardRenderStillValid(forTab, scope, generation)) return;
       content.innerHTML = renderStreakList(parseStreakEntries(sDoc));
     } else if (forTab === 'badges') {
       const bDoc = await db.collection('badges').doc(state.user.uid).get();
-      if (!lbLeaderboardRenderStillValid(forTab)) return;
+      if (!lbLeaderboardRenderStillValid(forTab, scope, generation)) return;
       const d = bDoc.exists ? bDoc.data() : {};
       content.innerHTML = renderBadges(d);
     } else if (forTab === 'myteam') {
       const loc = state.profile.location.trim();
       if (!loc || loc === PROFILE_WORLD || !hasProfileTeam(state.profile.team)) {
-        if (!lbLeaderboardRenderStillValid(forTab)) return;
+        if (!lbLeaderboardRenderStillValid(forTab, scope, generation)) return;
         content.textContent = noTeamHint();
         return;
       }
       const lDoc = await db.collection('locations').doc(loc).get();
-      if (!lbLeaderboardRenderStillValid(forTab)) return;
+      if (!lbLeaderboardRenderStillValid(forTab, scope, generation)) return;
       if (!lDoc.exists) {
         content.innerHTML = '<p>Pre tvoju lokáciu nie sú dáta.</p>';
         return;
@@ -1394,8 +1481,9 @@ async function renderLeaderboardTab(forTab) {
       content.innerHTML = renderMyTeam(raw, state.profile.team);
     }
   } catch (e) {
-    if (!lbLeaderboardRenderStillValid(forTab)) return;
-    content.textContent = 'Chyba: ' + userVisibleFirestoreError(e);
+    if (!lbLeaderboardRenderStillValid(forTab, scope, generation)) return;
+    content.textContent = scope !== PROFILE_WORLD && !['badges', 'myteam'].includes(forTab)
+      ? locationScopeError() : 'Chyba: ' + userVisibleFirestoreError(e);
   }
 }
 
@@ -1433,7 +1521,8 @@ function renderHubProfileDetails() {
     ['Prezývka', p.nickname || ''],
     ['Celé meno', p.full_name || ''],
     ['Lokácia', assignmentLabel(p.location || PROFILE_WORLD)],
-    ['Tím', assignmentLabel(p.team || PROFILE_NONE)]
+    ['Tím', assignmentLabel(p.team || PROFILE_NONE)],
+    ['Jazyk otázok', DAILY_QUESTION_LANGUAGE_LABELS[getDailyQuestionContentLanguage()]]
   ];
   wrap.innerHTML = rows
     .map(([k, v]) => {
@@ -1682,6 +1771,9 @@ function initLeaderboardSwipe() {
 }
 
 async function openLeaderboards() {
+  state.lbScope = leaderboardScopes(state.profile.location)[0];
+  state.lbScopeGeneration++;
+  renderLeaderboardScopeControl();
   showPanel('leaderboards');
   const wait = pendingLeaderboardRefreshPromise;
   if (wait) {
@@ -1801,20 +1893,20 @@ function wireEvents() {
   $('form-profile').onsubmit = async (ev) => {
     ev.preventDefault();
     setStatus('');
-    state.profile.nickname = $('pf-nickname').value.trim();
-    state.profile.full_name = $('pf-fullname').value.trim();
-    state.profile.location = $('pf-location').value.trim();
-    state.profile.team = $('pf-team').value.trim();
-    state.profile.avatar_index = Math.max(
-      0,
-      Math.min(AVATAR_MAX_INDEX, parseInt($('pf-avatar-index').value, 10) || 0)
-    );
-    if (!profileComplete()) {
+    const desired = {
+      nickname: $('pf-nickname').value.trim(),
+      full_name: $('pf-fullname').value.trim(),
+      location: $('pf-location').value.trim(),
+      team: $('pf-team').value.trim(),
+      avatar_index: Math.max(0, Math.min(AVATAR_MAX_INDEX, parseInt($('pf-avatar-index').value, 10) || 0)),
+      daily_question_language: normalizeDailyQuestionLanguage($('pf-daily-language').value)
+    };
+    if (!profileComplete(desired)) {
       setStatus('Vyplň všetky polia.');
       return;
     }
     try {
-      await saveUserProfileDoc();
+      await saveUserProfileDoc(desired);
       await refreshUIForUser();
     } catch (e) {
       setStatus('Uloženie profilu zlyhalo: ' + (e.message || ''));
@@ -1823,9 +1915,8 @@ function wireEvents() {
 
   $('pf-location').onchange = async () => {
     const loc = $('pf-location').value;
-    state.profile.location = loc;
-    state.profile.team = PROFILE_NONE;
     $('pf-team').value = PROFILE_NONE;
+    updateAutomaticLanguageLabel();
     await loadTeamsForLocation(loc);
   };
 
