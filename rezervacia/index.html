@@ -501,7 +501,7 @@
             <button onclick="window.saveAllAdminTeams()" style="background:#27ae60; color:white; border:none; padding:10px 20px; cursor:pointer; font-weight:bold; border-radius:4px; margin-top:10px; width:100%;">💾 Uložiť všetky tímy naraz</button>
             <div class="add-team-form">
                 <div class="form-group"><label>Názov:</label><input type="text" id="addTeamName"></div>
-                <div class="form-group"><label>Kapacita:</label><input type="number" id="addTeamCap" value="4"></div>
+                <div class="form-group"><label for="addTeamCap">Kapacita (0 = bez stálej rezervácie):</label><input type="number" id="addTeamCap" min="0" max="15" step="1" value="4"></div>
                 <div class="form-group"><label>PIN:</label><input type="text" id="addTeamPin" inputmode="numeric" pattern="[0-9]*" value="000"></div>
                 <button class="btn-add" onclick="addNewTeam()">+ Pridať tím</button>
             </div>
@@ -1340,7 +1340,7 @@
                     pinHelp.innerText = "Potrebný pre zmenu alebo zrušenie účasti.";
                     
                     // Zobraz informácie na základe času uvoľnenia
-                    if (team.isStatic && !team.confirmed && releaseInFuture) {
+                    if (team.isStatic && !team.confirmed && occupiedByTeam(team, releaseInFuture) > 0) {
                         teamReservedInfo.style.display = 'block';
                         teamReservedInfo.innerText = `⏳ Rezervovaný počet: ${team.default} os.`;
                         teamReservedInfo.style.color = '#222454';
@@ -1404,21 +1404,13 @@
                 if(existing) {
                     // Pred potvrdením statické rezervácie "obsadzujú" kapacitu cez default.
                     // current môže byť 0, takže sa nedá potvrdiť ani keď nemenia obsadenosť.
-                    if (releaseInFuture && existing.isStatic && !existing.confirmed) {
-                        currentTeamCount = existing.default || 0;
-                    } else {
-                        currentTeamCount = existing.current || 0;
-                    }
+                    currentTeamCount = occupiedByTeam(existing, releaseInFuture);
                 }
             } else {
                 const newName = document.getElementById('customTeamName').value;
                 const existing = teamsData.find(t => t.id === newName);
                 if(existing) {
-                    if (releaseInFuture && existing.isStatic && !existing.confirmed) {
-                        currentTeamCount = existing.default || 0;
-                    } else {
-                        currentTeamCount = existing.current || 0;
-                    }
+                    currentTeamCount = occupiedByTeam(existing, releaseInFuture);
                 }
             }
 
@@ -1550,20 +1542,15 @@
             return now < releaseTime;
         }
 
-        function calculateOccupied() { 
-            const releaseInFuture = isReleaseTimeInFuture();
-            return teamsData.reduce((sum, t) => {
-                // Ak je čas uvoľnenia v budúcnosti, statické tímy majú Reserved miesto (default hodnota)
-                if (releaseInFuture && t.isStatic && !t.confirmed) {
-                    return sum + (t.default || 0);
-                }
-                // Ak je čas uvoľnenia v minulosti a tím je statický a nepotvrdený, nepočítaj ho
-                if (!releaseInFuture && t.isStatic && !t.confirmed) {
-                    return sum;
-                }
-                // Potvrdené tímy (či statické alebo nie) sa počítajú ako current
-                return sum + t.current;
-            }, 0);
+        function occupiedByTeam(team, releaseInFuture) {
+            if (team.declined === true) return 0;
+            if (team.isStatic && !team.confirmed) return releaseInFuture ? team.default || 0 : 0;
+            return team.current || 0;
+        }
+
+        function calculateOccupied() {
+            const beforeRelease = isReleaseTimeInFuture();
+            return teamsData.reduce((sum, team) => sum + occupiedByTeam(team, beforeRelease), 0);
         }
 
         function populateTeamSelect() {
@@ -1637,7 +1624,7 @@
                     confirmedContent.push(li);
                 } else if (t.isStatic !== false) {
                     // ✅ ZMENA: Zobrazuj statické tímy LEN ak je čas uvoľnenia v budúcnosti A ak NEUVEDLI "Neprídeme" (declined !== true)
-                    if (releaseInFuture && t.declined !== true) {
+                    if (releaseInFuture && t.default > 0 && t.declined !== true) {
                         li.innerHTML = `${t.id} <span class="badge-count">${t.default} os.</span>`;
                         reservedContent.push(li);
                     }
@@ -1688,21 +1675,13 @@
                     const existing = teamsData.find(t => t.id === teamSelect.value);
                     if(existing) {
                         // Pri rezervovaných tímoch na ľavej strane default predstavuje ich obsadenosť.
-                        if (releaseInFuture && existing.isStatic && !existing.confirmed) {
-                            currentTeamCount = existing.default || 0;
-                        } else {
-                            currentTeamCount = existing.current || 0;
-                        }
+                        currentTeamCount = occupiedByTeam(existing, releaseInFuture);
                     }
                 } else if (document.getElementById('customTeamName')) {
                     const newName = document.getElementById('customTeamName').value;
                     const existing = teamsData.find(t => t.id === newName);
                     if(existing) {
-                        if (releaseInFuture && existing.isStatic && !existing.confirmed) {
-                            currentTeamCount = existing.default || 0;
-                        } else {
-                            currentTeamCount = existing.current || 0;
-                        }
+                        currentTeamCount = occupiedByTeam(existing, releaseInFuture);
                     }
                 }
                 
@@ -2045,7 +2024,10 @@
                 inpCap.type = 'number';
                 inpCap.className = 'admin-input w-small';
                 inpCap.id = 'cap_' + t.id;
-                inpCap.value = String(t.default);
+                inpCap.min = '0';
+                inpCap.max = '15';
+                inpCap.title = '0 = bez stálej rezervácie';
+                inpCap.value = String(t.default ?? 0);
                 tdCap.appendChild(inpCap);
                 tr.appendChild(tdCap);
                 const tdPin = document.createElement('td');
@@ -2102,7 +2084,7 @@
             }
             
             if (team.isStatic) {
-                if (!confirm(`⚠️ Vrátiť tím "${id}" späť medzi rezervované?\n\nTím má ${team.current} hráčov a bol potvrdený.\n\nPočet sa zmení na predvolený (${team.default} os.).`)) {
+                if (!confirm(`⚠️ Zrušiť potvrdenú rezerváciu tímu "${id}"?\n\nTím má ${team.current} hráčov a bol potvrdený.\n\nPočet sa zmení na predvolený (${team.default} os.).`)) {
                     return;
                 }
                 try {
@@ -2215,7 +2197,7 @@
             }
             
             const confirmMsg = team.isStatic 
-                ? `⚠️ Chceš naozaj zrušiť účasť tímu "${teamId}"?\n\nTím má ${team.current} hráčov.\nBudeš medzi rezervovanými s počtom ${team.default} os.\n\nDá sa to kedykoľvek opakovať.`
+                ? `⚠️ Chceš naozaj zrušiť účasť tímu "${teamId}"?\n\nTím má ${team.current} hráčov.\n${occupiedByTeam({...team,confirmed:false}, isReleaseTimeInFuture()) > 0 ? 'Predvolená rezervácia: ' + team.default + ' os.' : 'Tím zostane bez rezervácie.'}\n\nDá sa to kedykoľvek opakovať.`
                 : `⚠️ Chceš naozaj zrušiť účasť tímu "${teamId}"?\n\nTím má ${team.current} hráčov.\nTáto akcia je nevratná - tím sa úplne odstráni!\n\nPotom sa budeš musieť znova zaregistrovať.`;
             
             if (!confirm(confirmMsg)) {
@@ -2298,11 +2280,17 @@
         
         window.populateCancelTeamSelect = function() {
         }
+        function defaultCapacity(input) {
+            const value = input.valueAsNumber;
+            return Number.isInteger(value) && value >= 0 && value <= 15 ? value : null;
+        }
+
         window.saveAdminTeam = async function(id) {
-            const cap = parseInt(document.getElementById(`cap_${id}`).value);
+            const cap = defaultCapacity(document.getElementById(`cap_${id}`));
+            if (cap === null) return alert('Kapacita musí byť celé číslo od 0 do 15.');
             const pin = String(document.getElementById(`pin_${id}`).value.trim());
             const t = teamsData.find(x => x.id === id);
-            let updates = { default: cap, declined: false };
+            const updates = { default: cap };
             if (!t.confirmed) updates.current = cap;
             await updateDoc(doc(db, "teams", id), updates);
             await setDoc(doc(db, "team_secrets", id), { pin: pin }, { merge: true });
@@ -2320,11 +2308,11 @@
                 const pinInput = document.getElementById(`pin_${t.id}`);
                 
                 if (capInput && pinInput) {
-                    const cap = parseInt(capInput.value);
+                    const cap = defaultCapacity(capInput);
                     const pin = String(pinInput.value.trim());
                     
-                    if (!isNaN(cap) && cap > 0) {
-                        let updates = { default: cap, declined: false };
+                    if (cap !== null) {
+                        const updates = { default: cap };
                         if (!t.confirmed) updates.current = cap;
                         batch.update(doc(db, "teams", t.id), updates);
                         batch.set(doc(db, "team_secrets", t.id), { pin: pin }, { merge: true });
@@ -2338,7 +2326,7 @@
             
             try {
                 await batch.commit();
-                alert(`✅ Všetky tímy boli úspešne uložené!\n\nAktualizovaných: ${successCount}\nChýb: ${errorCount}`);
+                alert(`${errorCount ? "⚠️ Neplatné kapacity sa neuložili. Zadaj celé čísla 0–15." : "✅ Všetky tímy boli úspešne uložené!"}\n\nAktualizovaných: ${successCount}\nChýb: ${errorCount}`);
                 updateDashboard();
                 renderAdminPinTable();
             } catch (err) {
@@ -2356,14 +2344,18 @@
         }
         window.addNewTeam = async function() {
             const name = document.getElementById('addTeamName').value.trim();
-            const cap = parseInt(document.getElementById('addTeamCap').value);
+            const cap = defaultCapacity(document.getElementById('addTeamCap'));
             const pin = String(document.getElementById('addTeamPin').value.trim());
             if (!name) { alert("Zadaj názov tímu!"); return; }
-            if (!cap || cap < 1 || cap > 15) { alert("Kapacita musí byť 1–15!"); return; }
+            if (cap === null) return alert('Kapacita musí byť celé číslo od 0 do 15.');
             if (!pin) { alert("Zadaj PIN!"); return; }
             try {
-                await setDoc(doc(db, "teams", name), { default: cap, current: cap, confirmed: false, isStatic: true, tableId: "", declined: false });
-                await setDoc(doc(db, "team_secrets", name), { pin: pin }, { merge: true });
+                const ref = doc(db, "teams", name);
+                await runTransaction(db, async tx => {
+                    if ((await tx.get(ref)).exists()) throw new Error('Tím už existuje. Uprav ho v zozname tímov.');
+                    tx.set(ref, { default: cap, current: cap, confirmed: false, isStatic: true, tableId: "", declined: false });
+                    tx.set(doc(db, "team_secrets", name), { pin }, { merge: true });
+                });
                 teamSecretsMap[name] = pin;
                 document.getElementById('addTeamName').value = "";
                 document.getElementById('addTeamCap').value = "4";
@@ -2524,7 +2516,7 @@
                 sorted.forEach(team => {
                     const option = document.createElement('button');
                     option.type = 'button';
-                    option.className = `team-option ${team.confirmed ? 'confirmed' : team.isStatic ? 'reserved' : ''}`;
+                    option.className = `team-option ${team.confirmed ? 'confirmed' : team.isStatic && occupiedByTeam(team, isReleaseTimeInFuture()) > 0 ? 'reserved' : ''}`;
                     const name = document.createElement('span');
                     name.className = 'team-name';
                     name.textContent = team.id;
