@@ -7,207 +7,171 @@
     <link rel="stylesheet" href="../style.css">
     <link rel="icon" href="../favicon.webp" type="image/webp">
     <style>
-        /* Špecifické štýly pre pódium, ktoré v style.css nemáš */
-        .podium-container {
+        body {
+            --mint: #39efdc;
+            --muted: #aebfd8;
+            --line: #263c59;
+            background: #070f22;
+            color: #f5faff;
+        }
+        header, footer { background: #091329; }
+        header { border-bottom: 1px solid #1d314d; }
+        header .logo span span, header nav ul li a.active, header nav ul li a:hover { color: var(--mint); }
+        .container { box-sizing: border-box; width: 100%; margin: 0 auto; }
+        .hall-intro {
             display: flex;
-            justify-content: center;
-            align-items: flex-end;
-            gap: 15px;
-            margin: 30px 0;
+            position: relative;
+            align-items: center;
+            justify-content: space-between;
+            isolation: isolate;
+            min-height: 208px;
+        }
+        .hall-intro::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: -1;
+            background: radial-gradient(ellipse 21% 50% at 79% 50%, #0a485c, transparent);
+        }
+        .cup { width: 42%; flex-shrink: 0; }
+        #hall_of_fame_title {
+            font-size: clamp(42px, 6vw, 76px);
+            width: fit-content;
+            margin: 0;
+            line-height: 1.15;
+            letter-spacing: -.055em;
+            font-weight: 850;
+            color: transparent;
+            background: linear-gradient(105deg, white 30%, var(--mint) 75%);
+            background-clip: text;
+        }
+        #hall_of_fame_subtitle { color: var(--muted); font-size: 17px; margin: 10px 0 0; }
+        #seasonNav { display: flex; gap: 8px; flex-wrap: wrap; padding: 8px 0 24px; }
+        #seasonNav a {
+            border-radius: 9px;
+            padding: 8px 18px;
+            text-decoration: none;
+            color: #d3e2f6;
+            font-weight: 650;
+            background: #101f39;
+            border: 1px solid var(--line);
+        }
+        #seasonNav a[aria-current], #seasonNav a:hover, #seasonNav a:focus-visible {
+            background: var(--mint);
+            color: #031929;
+            border-color: var(--mint);
+        }
+        .season-card {
+            background: transparent;
+            border-top: 1px solid var(--line);
+            border-radius: 0;
+            padding: 22px 0 42px;
+            scroll-margin-top: 86px;
+            box-shadow: none;
+        }
+        .season-card h2 {
+            display: flex;
+            align-items: center;
             flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 10px;
+            font-size: 28px;
+            letter-spacing: -.03em;
+            color: white;
+            margin: 0 0 18px;
+        }
+        .season-card h2 span::before {
+            content: "";
+            display: inline-block;
+            width: 5px;
+            height: .86em;
+            margin-right: 12px;
+            background: var(--mint);
+            border-radius: 2px;
+            transform: skew(-12deg);
+        }
+        .podium-container {
+            display: grid;
+            grid-template-columns: 1fr 1.14fr 1fr;
+            align-items: end;
+            gap: 18px;
+            margin-bottom: 22px;
         }
         .podium-place {
-            background: white;
-            border-radius: 12px;
-            padding: 25px;
-            text-align: center;
-            flex: 1;
-            min-width: 200px;
-            min-height: 400px;
-            position: relative;
-            transition: all 0.3s ease;
-            border-top: 4px solid #ddd;
-            display: flex;
-            flex-direction: column;
-            justify-content: flex-start;
-        }
-        
-        .place-1 { 
-            order: 2; 
-            border-top-color: #d4af37;
-            transform: scale(1.08);
-            z-index: 2;
-            box-shadow: 0 10px 40px rgba(0,0,0,0.12);
-            align-self: flex-start;
-        }
-        
-        .place-1 h3 {
-            color: #222454;
-            font-weight: 600;
-        }
-        
-        .place-2 { 
-            order: 1; 
-            border-top-color: #8a8a8a;
-            box-shadow: 0 6px 25px rgba(0,0,0,0.08);
-            align-self: flex-end;
-        }
-        
-        .place-2 h3 {
-            color: #222454;
-            font-weight: 600;
-        }
-        
-        .place-3 { 
-            order: 3; 
-            border-top-color: #b87333;
-            box-shadow: 0 6px 25px rgba(0,0,0,0.08);
-            align-self: flex-end;
-        }
-        
-        .place-3 h3 {
-            color: #222454;
-            font-weight: 600;
-        }
-        
-        .podium-place:hover {
-            transform: translateY(-3px);
-            box-shadow: 0 12px 35px rgba(0,0,0,0.15);
-        }
-        
-        .place-1:hover {
-            transform: translateY(-3px) scale(1.08);
-        }
-        
-        .podium-place img {
-            width: 100%;
-            height: 250px;
-            object-fit: contain;
-            border-radius: 5px;
-            margin-bottom: 10px;
-            cursor: pointer;
-            transition: transform 0.2s;
-        }
-        .podium-place img:hover { transform: scale(1.05); }
-        .medal { 
-            font-size: 2.5rem; 
-            display: block; 
-            position: absolute;
-            top: -15px;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 10;
-        }
-        
-        /* Tabuľka celkového poradia */
-        .standings-table {
-            width: 100%;
-            max-width: 700px;
-            margin: 40px auto;
-            border-collapse: collapse;
-            background: white;
-            border-radius: 10px;
+            border: 1px solid var(--line);
+            background: #11213d;
+            border-radius: 18px;
             overflow: hidden;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+            min-width: 0;
+            --medal: #c4daef;
         }
-        .standings-table th {
-            background: #222454;
-            color: white;
-            padding: 15px;
-            text-align: left;
-            font-weight: 600;
+        .place-3 { --medal: #ffb789; }
+        .place-1 {
+            --medal: #ffdb82;
+            border-color: var(--mint);
+            box-shadow: 0 0 28px #00fbd21c;
+            background: linear-gradient(115deg,#102441,#0b404d);
         }
-        .standings-table th:first-child {
-            width: 60px;
-            text-align: center;
-        }
-        .standings-table th:last-child {
-            width: 100px;
-            text-align: right;
-        }
-        .standings-table td {
-            padding: 12px 15px;
-            border-bottom: 1px solid #f0f0f0;
-        }
-        .standings-table td:first-child {
-            text-align: center;
-            font-weight: 600;
-            color: #666;
-        }
-        .standings-table td:last-child {
-            text-align: right;
-            font-weight: 600;
-            color: #27ae60;
-        }
-        .standings-table tr:hover {
-            background: #f8f9fa;
-        }
-        .standings-table tr:last-child td {
-            border-bottom: none;
-        }
-        .standings-table tr.top-3 {
-            background: #f9f9f9;
-        }
-        .standings-table tr.top-3 td:first-child {
-            font-size: 1.1em;
-        }
-        .standings-table tr:nth-child(2) td:first-child { color: #d4af37; }
-        .standings-table tr:nth-child(3) td:first-child { color: #8a8a8a; }
-        .standings-table tr:nth-child(4) td:first-child { color: #b87333; }
-        
-        /* Admin tlačidlá pre tabuľku */
-        .standings-admin-controls {
-            text-align: center;
-            margin-top: 15px;
-            display: none;
-        }
-        .standings-admin-controls.show {
-            display: block;
-        }
-        .standings-admin-controls button {
-            background: #27ae60;
-            color: white;
-            border: none;
-            padding: 10px 20px;
-            border-radius: 5px;
-            cursor: pointer;
-            font-size: 14px;
-            margin: 0 5px;
-        }
-        .standings-admin-controls button:hover {
-            background: #229954;
-        }
-        .standings-table tbody tr.admin-mode {
+        .team-photo {
+            aspect-ratio: 1.25;
             position: relative;
+            background: radial-gradient(ellipse at center,#164362,#09152a);
+            overflow: hidden;
         }
-        .standings-table tbody tr.admin-mode td {
-            cursor: text;
-        }
-        .standings-table tbody tr.admin-mode .row-delete {
+        .team-photo::before {
+            content: "★";
             position: absolute;
-            right: -35px;
-            top: 50%;
-            transform: translateY(-50%);
-            background: #e74c3c;
-            color: white;
-            border: none;
-            width: 30px;
-            height: 30px;
+            inset: 0;
+            display: grid;
+            place-items: center;
+            color: #ffffff24;
+            font-size: 64px;
+        }
+        .team-photo img {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            border-radius: 0;
+            object-fit: cover;
+            object-position: 50% 15%;
+            cursor: zoom-in;
+            transition: transform .3s;
+        }
+        .team-photo img.uncropped { object-fit: contain; background: #0c1930; }
+        .team-photo img:hover { transform: scale(1.035); }
+        .team-info { display: flex; align-items: center; gap: 12px; padding: 16px; }
+        .team-info .rank {
+            display: grid;
+            place-items: center;
+            flex: 0 0 42px;
+            height: 42px;
+            background: linear-gradient(140deg, white -25%, var(--medal) 70%);
+            color: #0a1930;
+            font-size: 22px;
+            font-weight: 800;
             border-radius: 50%;
-            cursor: pointer;
-            font-size: 16px;
-            display: none;
+            box-shadow: inset 0 0 0 3px #ffffff42, inset 0 0 0 4px #08163033;
         }
-        .standings-table tbody tr.admin-mode:hover .row-delete {
-            display: block;
+        .team-info h3 {
+            font-size: 11px;
+            color: var(--medal);
+            letter-spacing: .13em;
+            text-transform: uppercase;
+            margin: 0;
         }
-        .standings-table tbody tr.admin-mode .row-delete:hover {
-            background: #c0392b;
-        }
-        .standings-table-wrapper {
-            position: relative;
-        }
-        
+        .team-info p { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+        .score { margin-left: auto; font-size: 19px; color: var(--mint); font-weight: 700; }
+        .season-card[data-year="2020-2021"] .podium-container { display: none; }
+        .standings-table { width: 100%; border-collapse: collapse; background: #0d1b32; }
+        .standings-table th, .standings-table td { padding: 12px; text-align: left; border-bottom: 1px solid var(--line); }
+        .standings-table th { background: #1b3050; }
+        .standings-table :is(td,th):first-child { width: 42px; text-align: center; }
+        .standings-table :is(td,th):last-child { text-align: right; }
+        .standings-table td:last-child, .standings-table tr.top-3 { color: var(--mint); font-weight: 600; }
+        .standings-table tr:hover { background: #172d4b; }
+
         /* Carousel galéria pre momentky */
         .gallery-carousel {
             position: relative;
@@ -352,13 +316,10 @@
         }
         .standings-table tbody tr.admin-mode td[contenteditable] {
             cursor: text;
-            background: #fffde7;
+            background: #192f4b; color: white; overflow-wrap: anywhere;
         }
         .standings-table tbody tr.admin-mode .row-delete {
-            position: absolute;
-            right: -35px;
-            top: 50%;
-            transform: translateY(-50%);
+            position: static;
             background: #e74c3c;
             color: white;
             border: none;
@@ -367,9 +328,6 @@
             border-radius: 50%;
             cursor: pointer;
             font-size: 16px;
-            display: none;
-        }
-        .standings-table tbody tr.admin-mode:hover .row-delete {
             display: block;
         }
         .standings-table tbody tr.admin-mode .row-delete:hover {
@@ -422,63 +380,65 @@
             transform: scale(1.05);
         }
 
-        .season-card {
-            margin-bottom: 60px;
-        }
 
+        #seasonStatus, .gallery-counter { color: var(--mint); }
         .collapsible-header {
-            cursor: pointer;
-            user-select: none;
+            width: 100%;
             display: flex;
             align-items: center;
-            gap: 10px;
-            margin-top: 30px;
-            padding: 10px;
-            background: #f8f9fa;
-            border-radius: 8px;
-            transition: all 0.3s ease;
+            gap: 12px;
+            color: #eef6ff;
+            background: #101f39;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            cursor: pointer;
+            font: 600 16px "Segoe UI", sans-serif;
+            padding: 16px;
+            margin-top: 10px;
+            text-align: left;
         }
-
-        .collapsible-header:hover {
-            background: #e9ecef;
+        .collapsible-header svg { width: 22px; height: 22px; flex-shrink: 0; fill: none; stroke: var(--mint); stroke-width: 1.7; }
+        .collapsible-header::after {
+            content: "";
+            margin: 0 4px 4px auto;
+            width: 8px;
+            height: 8px;
+            flex-shrink: 0;
+            border: solid var(--mint);
+            border-width: 0 2px 2px 0;
+            transform: rotate(225deg);
         }
-
-        .collapsible-header .toggle-icon {
-            font-size: 20px;
-            transition: transform 0.3s ease;
+        .collapsible-header.collapsed::after { transform: rotate(45deg); }
+        .collapsible-header:hover, .collapsible-header:focus-visible { border-color: var(--mint); }
+        .collapsible-content.collapsed { display: none; }
+        .add-season-btn button, .standings-admin-controls button { background: #087c80; }
+        @media (max-width: 930px) {
+            .team-info { gap: 7px; padding: 12px 9px; }
+            .team-info p, .score { font-size: 16px; }
+            .team-info .rank { height: 30px; flex-basis: 30px; font-size: 16px; }
+            #seasonNav a { padding: 7px 10px; }
+            .podium-container { gap: 10px; }
         }
-
-        .collapsible-header.collapsed .toggle-icon {
-            transform: rotate(-90deg);
-        }
-
-        .collapsible-content {
-            max-height: 2000px;
-            overflow: hidden;
-            transition: max-height 0.4s ease;
-        }
-
-        .collapsible-content.collapsed {
-            max-height: 0;
-        }
-
-        @media (max-width: 768px) {
-            .podium-place {
-                min-width: 100px;
-                padding: 15px 10px;
-            }
-            .podium-place img {
-                height: 180px;
-            }
-            .medal {
-                font-size: 1.8rem;
-            }
-            .podium-place h3 {
-                font-size: 0.9rem;
-            }
-            .podium-place p {
-                font-size: 0.85rem;
-            }
+        @media (max-width: 720px) {
+            .hall-intro { min-height: 148px; }
+            #hall_of_fame_title { font-size: clamp(30px,8.5vw,46px); }
+            #hall_of_fame_subtitle { font-size: 14px; line-height: 1.4; max-width: 28ch; }
+            .cup { width: 44%; margin-left: -5%; }
+            #seasonNav { justify-content: center; gap: 6px; padding: 0 0 18px; }
+            #seasonNav a { font-size: 14px; }
+            .season-card { padding: 12px 0 24px; }
+            .season-card h2 { font-size: 22px; margin-bottom: 10px; }
+            .podium-container { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; align-items: stretch; }
+            .place-1 { order: -1; grid-column: span 2; }
+            .place-1 .team-photo { aspect-ratio: 1.22; }
+            .place-1 .team-info p { font-size: 20px; }
+            .podium-place:not(.place-1) .team-photo { aspect-ratio: 1; }
+            .podium-place:not(.place-1) .team-info { display: grid; grid-template-columns: auto 1fr; }
+            .podium-place:not(.place-1) .rank { display: none; }
+            .podium-place:not(.place-1) .score { font-size: 14px; }
+            .standings-table td, .standings-table th { padding: 8px 4px; font-size: 14px; }
+            .team-info h3 { font-size: 10px; letter-spacing: .06em; }
+            .collapsible-header { font-size: 14px; padding: 12px; }
         }
     </style>
 </head>
@@ -505,10 +465,54 @@
     </header>
 
     <div class="container">
-        <h1 style="text-align: center;" id="hall_of_fame_title">🏆 Sieň slávy</h1>
-        <p style="text-align: center; margin-bottom: 40px;" id="hall_of_fame_subtitle">Prehľad víťazov a najlepších momentov z našich sezón.</p>
-
-        <!-- Admin tlačidlo pre pridanie sezóny hore -->
+        <div class="hall-intro">
+            <div>
+                <h1 id="hall_of_fame_title">Sieň slávy</h1>
+                <p id="hall_of_fame_subtitle">Prehľad víťazov a najlepších momentov z našich sezón.</p>
+            </div>
+            <svg class="cup" viewBox="0 0 450 210" aria-hidden="true">
+                <defs>
+                    <linearGradient id="metal">
+                        <stop stop-color="#00b6c4"/><stop offset=".18" stop-color="#acfff4"/>
+                        <stop offset=".42" stop-color="#25e9dc"/><stop offset=".72" stop-color="#0ab4bc"/>
+                        <stop offset="1" stop-color="#00648c"/>
+                    </linearGradient>
+                    <linearGradient id="shine" x2="0" y2="1">
+                        <stop stop-color="#dffff8"/><stop offset="1" stop-color="#14ebd3"/>
+                    </linearGradient>
+                    <path id="spark" d="M0 -12 Q1 0 10 0 Q1 1 0 12 Q-1 1 -10 0 Q-1 0 0 -12"/>
+                    <g id="handle" fill="none" stroke-linejoin="round">
+                        <path d="M-47 52 H-85 Q-82 104 -27 108" stroke="#0687a1" stroke-width="12"/>
+                        <path d="M-47 49 H-86 Q-82 100 -29 105" stroke="url(#shine)" stroke-width="6"/>
+                    </g>
+                </defs>
+                <g transform="translate(231 0)">
+                    <g fill="none" stroke="#35e4d7" opacity=".19">
+                        <ellipse cy="187" rx="157" ry="15"/><ellipse cy="187" rx="115" ry="10"/>
+                        <path d="M-140 156 A150 150 0 0 1 140 156" stroke-dasharray="2 7"/>
+                        <path d="M-118 157 A122 122 0 0 1 118 157"/>
+                    </g>
+                    <use href="#handle"/><use href="#handle" transform="scale(-1 1)"/>
+                    <path d="M-14 119 H14 Q5 154 33 157 V164 H-33 V157 Q-5 154 -14 119" fill="url(#metal)"/>
+                    <path d="M-59 32 H59 Q54 120 0 133 Q-54 120 -59 32" fill="url(#metal)"/>
+                    <path d="M-48 38 L-25 38 Q-24 99 -5 122 Q-42 97 -48 38" fill="#fff" opacity=".33"/>
+                    <path d="M-56 34 Q-25 91 57 45 L59 32Z" fill="#b9fffa" opacity=".26"/>
+                    <rect x="-63" y="26" width="126" height="10" rx="5" fill="url(#shine)"/>
+                    <path d="M0 49 7 63 23 65 11 76 14 92 0 84 -14 92 -11 76 -23 65 -7 63Z" fill="#075471" stroke="#9affef" stroke-width="2"/>
+                    <path d="M-35 161 H35 L43 185 H-43Z" fill="#122849" stroke="#35e4d7" stroke-width="2"/>
+                    <rect x="-21" y="168" width="42" height="10" rx="2" fill="url(#metal)"/>
+                    <rect x="-48" y="183" width="96" height="6" rx="3" fill="url(#metal)"/>
+                    <g fill="#61f7ea">
+                        <use href="#spark" x="-142" y="87"/><use href="#spark" x="106" y="32"/>
+                        <use href="#spark" x="138" y="126"/><use href="#spark" x="-74" y="143"/>
+                        <path d="M-195 126l12 -7 3 6 -12 7z M147 72l13 -9 3 5 -13 9z M-121 28l10 9 -4 5 -10 -9z"/>
+                    </g>
+                    <path stroke="#ffce76" stroke-width="5" d="M-110 110l-10 10 M78 122l9 10 M192 103l-3 -12 M-174 65l-7 -9"/>
+                </g>
+            </svg>
+        </div>
+        <nav id="seasonNav" aria-label="Prejsť na sezónu"></nav>
+        <div id="seasonStatus" role="status"></div>
         <div class="add-season-btn" id="addSeasonTop">
             <button onclick="addNewSeason('up')">➕ Pridať novšiu sezónu</button>
         </div>
@@ -531,37 +535,35 @@
         // Vytvorenie HTML pre jednu sezónu
         function createSeasonHTML(year) {
             return `
-                <div class="card season-card" data-year="${year}" style="text-align: left;">
-                    <h2 style="border-bottom: 2px solid #27ae60; padding-bottom: 10px; display: flex; justify-content: space-between; align-items: center;">
+                <div id="season-${year}" class="card season-card" data-year="${year}" style="text-align: left;">
+                    <h2>
                         <span>Sezóna ${year}</span>
                         <button class="delete-season-btn" id="deleteSeason_${year}" onclick="deleteSeason('${year}')" style="display: none;">🗑️ Odstrániť sezónu</button>
                     </h2>
                     
                     <div class="podium-container">
-                        <div class="podium-place place-2">
-                            <span class="medal">🥈</span>
-                            <img src="${year}/2miesto.webp" alt="2. miesto" onclick="openModal(this.src)" onerror="this.style.display='none'">
-                            <h3 contenteditable="false" class="editable-text">2. miesto</h3>
-                            <p style="font-weight: bold; margin-top: 5px; font-size: 18px;" contenteditable="false" class="editable-text" id="team2_${year}"></p>
-                        </div>
-                        <div class="podium-place place-1">
-                            <span class="medal">👑</span>
-                            <img src="${year}/1miesto.webp" alt="1. miesto" onclick="openModal(this.src)" onerror="this.style.display='none'">
-                            <h3 contenteditable="false" class="editable-text">1. miesto</h3>
-                            <p style="font-weight: bold; margin-top: 5px; font-size: 18px;" contenteditable="false" class="editable-text" id="team1_${year}"></p>
-                        </div>
-                        <div class="podium-place place-3">
-                            <span class="medal">🥉</span>
-                            <img src="${year}/3miesto.webp" alt="3. miesto" onclick="openModal(this.src)" onerror="this.style.display='none'">
-                            <h3 contenteditable="false" class="editable-text">3. miesto</h3>
-                            <p style="font-weight: bold; margin-top: 5px; font-size: 18px;" contenteditable="false" class="editable-text" id="team3_${year}"></p>
-                        </div>
+                        ${[2,1,3].map(rank => `
+                            <div class="podium-place place-${rank}">
+                                <div class="team-photo">
+                                    <img src="${year}/${rank}miesto.webp" alt="${rank}. miesto – sezóna ${year}"
+                                         onclick="openModal(this.src)" onerror="this.style.display='none'"
+                                         onload="if(this.naturalWidth/this.naturalHeight<0.8 || this.naturalWidth/this.naturalHeight>1.3) this.classList.add('uncropped')">
+                                </div>
+                                <div class="team-info">
+                                    <span class="rank">${rank}</span>
+                                    <div>
+                                        <h3 class="editable-text">${rank}. miesto</h3>
+                                        <p contenteditable="false" class="editable-text" id="team${rank}_${year}"></p>
+                                    </div>
+                                    <span class="score" id="score${rank}_${year}"></span>
+                                </div>
+                            </div>`).join('')}
                     </div>
 
-                    <h4 class="collapsible-header collapsed" onclick="toggleCollapse('standings_${year}')">
-                        <span class="toggle-icon">▼</span>
-                        🏆 Celkové poradie sezóny ${year}
-                    </h4>
+                    <button class="collapsible-header collapsed" aria-expanded="false" aria-controls="standings_${year}" onclick="toggleCollapse('standings_${year}')">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V10H9V20M9 20V4H15V20M15 20V13H21V20H3"/></svg>
+                        Celkové poradie sezóny ${year}
+                    </button>
                     <div class="collapsible-content collapsed" id="standings_${year}">
                         <div class="standings-table-wrapper">
                             <table class="standings-table" id="standingsTable_${year}">
@@ -583,10 +585,10 @@
                         </div>
                     </div>
 
-                    <h4 class="collapsible-header collapsed" onclick="toggleCollapse('gallery_${year}')">
-                        <span class="toggle-icon">▼</span>
-                        📸 Momentky zo sezóny
-                    </h4>
+                    <button class="collapsible-header collapsed" aria-expanded="false" aria-controls="gallery_${year}" onclick="toggleCollapse('gallery_${year}')">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M4 18L9 14L12 16L17 11L21 15"/></svg>
+                        Momentky zo sezóny
+                    </button>
                     <div class="collapsible-content collapsed" id="gallery_${year}">
                         <div class="gallery-carousel">
                             <button class="carousel-btn prev" onclick="moveCarousel('${year}', -1)">‹</button>
@@ -605,10 +607,17 @@
         function generateGalleryImages(year) {
             let html = '';
             for (let i = 1; i <= 17; i++) {
-                html += `<img src="${year}/foto${i}.webp" alt="Foto ${i}" onclick="openModal(this.src)" onerror="this.style.display='none'"> `;
+                html += `<img loading="lazy" src="${year}/foto${i}.webp" alt="Foto ${i}" onclick="openModal(this.src)" onerror="this.style.display='none'"> `;
             }
             return html;
         }
+
+        function markSeason() {
+            const links = [...document.querySelectorAll('#seasonNav a')];
+            links.forEach(link => link.removeAttribute('aria-current'));
+            (links.find(link => link.hash === location.hash) || links[0])?.setAttribute('aria-current', 'location');
+        }
+        window.addEventListener('hashchange', markSeason);
 
         // Vykresli všetky sezóny
         window.renderSeasons = function() {
@@ -626,6 +635,9 @@
                 return bNum - aNum; // Zostupne
             });
             
+            document.getElementById('seasonNav').innerHTML = window.currentSeasons
+                .map(year => `<a href="#season-${year}">${year}</a>`).join('');
+            markSeason();
             container.innerHTML = window.currentSeasons.map(year => createSeasonHTML(year)).join('');
             
             // Vykresli tabuľky pre každú sezónu
@@ -640,11 +652,12 @@
                         const header = standingsDiv.previousElementSibling;
                         if (header && header.classList.contains('collapsible-header')) {
                             header.classList.remove('collapsed');
+                            header.setAttribute('aria-expanded', 'true');
                         }
                         
                         // Nastav COVID dizajn
                         standingsDiv.innerHTML = `
-                            <div style="text-align: center; padding: 40px 20px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 10px; color: white;">
+                            <div style="text-align: center; padding: 40px 20px; background: #102540; border-radius: 10px; color: white;">
                                 <h3 style="font-size: 28px; margin-bottom: 15px;">🦠 COVID-19 Pandémia</h3>
                                 <p style="font-size: 18px; line-height: 1.6; max-width: 600px; margin: 0 auto;">
                                     Kvízová sezóna 2020/2021 bola prerušená kvôli pandémii koronavírusu.<br>
@@ -676,63 +689,56 @@
                     
                     // Ak máme dáta, naplň víťazov do pódia
                     if (window.standingsData[year].length >= 3) {
-                        const team1 = document.getElementById(`team1_${year}`);
-                        const team2 = document.getElementById(`team2_${year}`);
-                        const team3 = document.getElementById(`team3_${year}`);
-                        
-                        if (team1) team1.textContent = window.standingsData[year][0]?.name || '';
-                        if (team2) team2.textContent = window.standingsData[year][1]?.name || '';
-                        if (team3) team3.textContent = window.standingsData[year][2]?.name || '';
+                        window.standingsData[year].slice(0, 3).forEach((team, i) => {
+                            document.getElementById(`team${i+1}_${year}`).textContent = team.name;
+                            document.getElementById(`score${i+1}_${year}`).textContent = team.points;
+                        });
                     }
                 } else {
                     console.log(`⚠️ Žiadne dáta pre rok ${year}`);
                 }
             });
+            checkAdminMode(true);
         }
 
-        // Pridanie novej sezóny
+        const archive = [2025, 2024, 2023, 2022, "2020-2021", "2019-2020", "2018-2019"];
+
+        function seasonList(saved) {
+            const years = new Set(archive);
+            for (const value of Array.isArray(saved) ? saved : []) {
+                const label = String(value).trim();
+                if (/^[1-9]\d{3}$/.test(label)) years.add(Number(label));
+                else if (/^[1-9]\d{3}-[1-9]\d{3}$/.test(label)) years.add(label);
+            }
+            return [...years];
+        }
+
+        let savingSeason = false;
         window.addNewSeason = async function(direction) {
-            const maxYear = Math.max(...window.currentSeasons);
-            const minYear = Math.min(...window.currentSeasons);
-            const newYear = direction === 'up' ? maxYear + 1 : minYear - 1;
-            
-            if (!window.currentSeasons.includes(newYear)) {
-                window.currentSeasons.push(newYear);
-                
-                // Inicializuj prázdne pole pre novú sezónu
-                if (!window.standingsData[newYear]) {
-                    window.standingsData[newYear] = [];
-                }
-                
-                window.renderSeasons();
-                
-                // Ulož do Firebase
-                try {
-                    const { doc, setDoc } = await import("https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js");
-                    await setDoc(doc(window.db, "web_content", "hall_of_fame"), {
-                        seasons: window.currentSeasons
-                    }, { merge: true });
-                    console.log('✅ Sezóna', newYear, 'pridaná');
-                    
-                    // Ak je admin režim aktívny, zobraz admin tlačidlá pre všetky sezóny
-                    if (document.body.classList.contains('admin-mode')) {
-                        setTimeout(() => {
-                            window.currentSeasons.forEach(year => {
-                                const adminControls = document.getElementById(`standingsAdminControls_${year}`);
-                                if (adminControls) {
-                                    adminControls.classList.add('show');
-                                    console.log(`✅ Admin tlačidlá zobrazené pre rok ${year}`);
-                                }
-                                // Vykresli tabuľku v admin režime
-                                if (window.standingsData[year]) {
-                                    window.renderStandingsTable(year, window.standingsData[year], true);
-                                }
-                            });
-                        }, 100);
-                    }
-                } catch (error) {
-                    console.error('❌ Chyba pri ukladaní sezóny:', error);
-                }
+            if (savingSeason) return;
+            savingSeason = true;
+            const buttons = document.querySelectorAll('.add-season-btn button');
+            buttons.forEach(button => button.disabled = true);
+            try {
+                const { doc, runTransaction } = await import("https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js");
+                const ref = doc(window.db, "web_content", "hall_of_fame");
+                const year = await runTransaction(window.db, async transaction => {
+                    const snapshot = await transaction.get(ref);
+                    const seasons = seasonList(snapshot.data()?.seasons);
+                    const years = seasons.flatMap(s => String(s).split('-').map(Number));
+                    const next = direction === 'up' ? Math.max(...years) + 1 : Math.min(...years) - 1;
+                    if (next < 1000 || next > 9999) throw new Error('Neplatný rok');
+                    transaction.set(ref, { seasons: [...seasons, next] }, { merge: true });
+                    return next;
+                });
+                document.getElementById('seasonStatus').textContent = 'Sezóna ' + year + ' bola pridaná.';
+                document.getElementById('season-' + year)?.scrollIntoView();
+            } catch (error) {
+                console.error('Chyba pri ukladaní sezóny:', error);
+                alert('Sezónu sa nepodarilo uložiť. Skontroluj pripojenie a prihlásenie správcu.');
+            } finally {
+                savingSeason = false;
+                buttons.forEach(button => button.disabled = false);
             }
         }
 
@@ -743,7 +749,7 @@
             }
             
             // Odstráň rok zo zoznamu
-            const index = window.currentSeasons.indexOf(year);
+            const index = window.currentSeasons.findIndex(s => String(s) === year);
             if (index > -1) {
                 window.currentSeasons.splice(index, 1);
             }
@@ -786,6 +792,7 @@
             
             content.classList.toggle('collapsed');
             header.classList.toggle('collapsed');
+            header.setAttribute('aria-expanded', !content.classList.contains('collapsed'));
         }
 
         // ========== CAROUSEL FUNCTIONS ==========
@@ -942,10 +949,10 @@
         }
 
         // Sledovanie admin módu
-        function checkAdminMode() {
+        function checkAdminMode(force = false) {
             const isAdmin = document.body.classList.contains('admin-mode');
             
-            if (isAdmin && !isAdminLoggedIn) {
+            if (isAdmin && (force || !isAdminLoggedIn)) {
                 isAdminLoggedIn = true;
                 // Zobraz admin tlačidlá pre všetky sezóny
                 window.currentSeasons.forEach(year => {
@@ -1028,40 +1035,18 @@
         
         // Globálne premenné pre sezóny a údaje
         window.standingsData = {};
-        window.currentSeasons = [2025, 2024, 2023, 2022, "2020-2021", "2019-2020", "2018-2019"];
+        window.currentSeasons = [...archive];
 
         function loadWebContent() {
             const contentDoc = doc(db, "web_content", "hall_of_fame");
             onSnapshot(contentDoc, (docSnap) => {
                 if (docSnap.exists()) {
                     const data = docSnap.data();
-                    if (data.hall_of_fame_title) document.getElementById('hall_of_fame_title').textContent = data.hall_of_fame_title;
+                    if (data.hall_of_fame_title) document.getElementById('hall_of_fame_title').textContent = data.hall_of_fame_title.replace(/^🏆\s*/, '');
                     if (data.hall_of_fame_subtitle) document.getElementById('hall_of_fame_subtitle').textContent = data.hall_of_fame_subtitle;
                     
-                    // Ak Firebase má sezóny, zlúč ich s lokálnymi (priorita lokálne definované)
-                    if (data.seasons && Array.isArray(data.seasons)) {
-                        // Pridaj Firebase sezóny, ktoré nie sú v lokálnom zozname
-                        data.seasons.forEach(season => {
-                            if (!window.currentSeasons.includes(season)) {
-                                window.currentSeasons.push(season);
-                            }
-                        });
-                        
-                        // Aktualizuj Firebase ak máme nové sezóny (iba admin)
-                        if (isAdmin()) {
-                            const hasNewSeasons = window.currentSeasons.some(s => !data.seasons.includes(s));
-                            if (hasNewSeasons) {
-                                console.log('🔄 Aktualizujem zoznam sezón vo Firebase');
-                                setDoc(contentDoc, { seasons: window.currentSeasons }, { merge: true });
-                            }
-                        }
-                    } else {
-                        if (isAdmin()) {
-                            console.log('🔄 Prvé uloženie sezón do Firebase');
-                            setDoc(contentDoc, { seasons: window.currentSeasons }, { merge: true });
-                        }
-                    }
-                    
+                    window.currentSeasons = seasonList(data.seasons);
+
                     // Načítaj dáta pre všetky sezóny
                     window.currentSeasons.forEach(year => {
                         const fieldName = `standings_${year}`.replace(/\//g, '-');
@@ -1286,14 +1271,7 @@
                 }
                 
                 // Po načítaní dát z Firebase vykresli sezóny
-                setTimeout(() => {
-                    if (typeof window.renderSeasons === 'function') {
-                        console.log('🚀 Volám renderSeasons() s dátami:', window.standingsData);
-                        window.renderSeasons();
-                    } else {
-                        console.error('❌ renderSeasons() funkcia neexistuje');
-                    }
-                }, 200);
+                window.renderSeasons();
             });
         }
 
