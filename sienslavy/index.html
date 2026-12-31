@@ -440,6 +440,33 @@
             .team-info h3 { font-size: 10px; letter-spacing: .06em; }
             .collapsible-header { font-size: 14px; padding: 12px; }
         }
+        .photo-tools { display: none; }
+        body.admin-mode .photo-tools { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 8px; }
+        .photo-tools button, .upload-hit, .standings-admin-controls button {
+            cursor: pointer; border: 0; border-radius: 8px; padding: 10px 12px;
+            color: white; background: #086969; font-weight: 600; margin: 3px;
+        }
+        .photo-tools button:hover, .upload-hit:hover { background: #105259; }
+        .upload-hit { display: none; }
+        body.admin-mode .upload-hit {
+            display: flex; position: absolute; inset: 0; align-items: end;
+            justify-content: center; background: linear-gradient(transparent 65%, #031126eb);
+            width: 100%; margin: 0;
+        }
+        .photo-tools output { flex-basis: 100%; text-align: center; }
+        .photo-tools button[hidden] { display: none; }
+        .team-photo img:not([src]) { visibility: hidden; }
+        .gallery-track img { min-width: 0; }
+        .carousel-btn[hidden], .gallery-carousel[hidden] { display: none; }
+        .photo-tools select { color: #0b1930; background: white; }
+        .photo-tools select { max-width: 100%; border-radius: 6px; }
+        [id^="draft_"] { color: var(--mint); margin: 10px 0; }
+        .standings-table { table-layout: fixed; }
+        .standings-table td { overflow-wrap: anywhere; }
+        .standings-table tr.admin-mode td:last-child { width: 36px; }
+        .standings-table tr.admin-mode td:nth-child(3) { text-align: right; }
+        .standings-table th:nth-child(3) { width: 65px; }
+        .standings-table th.admin-delete { width: 34px; }
     </style>
 </head>
 <body>
@@ -536,7 +563,7 @@
         function createSeasonHTML(year) {
             return `
                 <div id="season-${year}" class="card season-card" data-year="${year}" style="text-align: left;">
-                    <h2>
+                    <h2 class="editable-text">
                         <span>Sezóna ${year}</span>
                         <button class="delete-season-btn" id="deleteSeason_${year}" onclick="deleteSeason('${year}')" style="display: none;">🗑️ Odstrániť sezónu</button>
                     </h2>
@@ -545,9 +572,10 @@
                         ${[2,1,3].map(rank => `
                             <div class="podium-place place-${rank}">
                                 <div class="team-photo">
-                                    <img src="${year}/${rank}miesto.webp" alt="${rank}. miesto – sezóna ${year}"
+                                    <img id="photo_${year}_${rank}" ${archive.includes(year) ? `src="${year}/${rank}miesto.webp"` : ''} alt="${rank}. miesto – sezóna ${year}"
                                          onclick="openModal(this.src)" onerror="this.style.display='none'"
                                          onload="if(this.naturalWidth/this.naturalHeight<0.8 || this.naturalWidth/this.naturalHeight>1.3) this.classList.add('uncropped')">
+                                    <button class="upload-hit" onclick="pickPhotos('${year}','p${rank}')">Nahrať fotku · ${rank}. miesto</button>
                                 </div>
                                 <div class="team-info">
                                     <span class="rank">${rank}</span>
@@ -560,6 +588,13 @@
                             </div>`).join('')}
                     </div>
 
+                    <div class="photo-tools">
+                        <button onclick="pickPhotos('${year}','gallery')">Pridať fotky do galérie</button>
+                        <input hidden type="file" id="files_${year}" accept="image/jpeg,image/png,image/webp" onchange="uploadPhotos('${year}',this)">
+                        <select hidden id="removeList_${year}" aria-label="Nahratá fotka"></select>
+                        <button id="removePhoto_${year}" hidden onclick="removePhoto('${year}')">Odstrániť fotku</button>
+                        <output id="photosStatus_${year}"></output>
+                    </div>
                     <button class="collapsible-header collapsed" aria-expanded="false" aria-controls="standings_${year}" onclick="toggleCollapse('standings_${year}')">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V10H9V20M9 20V4H15V20M15 20V13H21V20H3"/></svg>
                         Celkové poradie sezóny ${year}
@@ -580,8 +615,12 @@
                             </table>
                         </div>
                         <div class="standings-admin-controls" id="standingsAdminControls_${year}">
+                            <button onclick="this.nextElementSibling.click()">Import zo Studia</button>
+                            <input type="file" accept=".json,application/json" hidden onchange="importStandings('${year}', this)">
                             <button onclick="addStandingsRow('${year}')">➕ Pridať tím</button>
+                            <button onclick="sortStandings('${year}')">Zoradiť podľa bodov</button>
                             <button onclick="saveStandings('${year}')">💾 Uložiť zmeny</button>
+                            <div id="draft_${year}" role="status"></div>
                         </div>
                     </div>
 
@@ -606,7 +645,8 @@
         // Generovanie obrázkov galérie
         function generateGalleryImages(year) {
             let html = '';
-            for (let i = 1; i <= 17; i++) {
+            const count = {'2018-2019':30,'2019-2020':28,2022:6,2023:6,2024:13,2025:17}[year] || 0;
+            for (let i = 1; i <= count; i++) {
                 html += `<img loading="lazy" src="${year}/foto${i}.webp" alt="Foto ${i}" onclick="openModal(this.src)" onerror="this.style.display='none'"> `;
             }
             return html;
@@ -638,6 +678,8 @@
             document.getElementById('seasonNav').innerHTML = window.currentSeasons
                 .map(year => `<a href="#season-${year}">${year}</a>`).join('');
             markSeason();
+            const expanded = [...container.querySelectorAll('.collapsible-content:not(.collapsed)')].map(el => el.id);
+            visiblePhotos.disconnect();
             container.innerHTML = window.currentSeasons.map(year => createSeasonHTML(year)).join('');
             
             // Vykresli tabuľky pre každú sezónu
@@ -658,7 +700,7 @@
                         // Nastav COVID dizajn
                         standingsDiv.innerHTML = `
                             <div style="text-align: center; padding: 40px 20px; background: #102540; border-radius: 10px; color: white;">
-                                <h3 style="font-size: 28px; margin-bottom: 15px;">🦠 COVID-19 Pandémia</h3>
+                                <h3 style="color: var(--mint); font-size: 28px; margin-bottom: 15px;">🦠 COVID-19 Pandémia</h3>
                                 <p style="font-size: 18px; line-height: 1.6; max-width: 600px; margin: 0 auto;">
                                     Kvízová sezóna 2020/2021 bola prerušená kvôli pandémii koronavírusu.<br>
                                     Z bezpečnostných dôvodov sme museli všetky podujatia zrušiť.
@@ -688,7 +730,7 @@
                     window.renderStandingsTable(year, window.standingsData[year], false);
                     
                     // Ak máme dáta, naplň víťazov do pódia
-                    if (window.standingsData[year].length >= 3) {
+                    if (window.standingsData[year].length) {
                         window.standingsData[year].slice(0, 3).forEach((team, i) => {
                             document.getElementById(`team${i+1}_${year}`).textContent = team.name;
                             document.getElementById(`score${i+1}_${year}`).textContent = team.points;
@@ -698,7 +740,11 @@
                     console.log(`⚠️ Žiadne dáta pre rok ${year}`);
                 }
             });
+            for (const id of expanded) {
+                if (document.getElementById(id)?.classList.contains('collapsed')) toggleCollapse(id);
+            }
             checkAdminMode(true);
+            refreshPhotos();
         }
 
         const archive = [2025, 2024, 2023, 2022, "2020-2021", "2019-2020", "2018-2019"];
@@ -744,6 +790,10 @@
 
         // Odstránenie sezóny
         window.deleteSeason = async function(year) {
+            if (photoSlots(year).length || uploading.has(year)) {
+                alert('Pred odstránením sezóny odstráň jej nahraté fotky.');
+                return;
+            }
             if (!confirm(`Naozaj chceš odstrániť sezónu ${year}? Táto akcia sa nedá vrátiť späť.`)) {
                 return;
             }
@@ -756,6 +806,7 @@
             
             // Odstráň dáta
             delete window.standingsData[year];
+            delete drafts[year];
             
             // Vykresli znova
             window.renderSeasons();
@@ -793,6 +844,10 @@
             content.classList.toggle('collapsed');
             header.classList.toggle('collapsed');
             header.setAttribute('aria-expanded', !content.classList.contains('collapsed'));
+            if (sectionId.startsWith('gallery_') && !content.classList.contains('collapsed')) {
+                const year = sectionId.slice(8);
+                loadGallery(year);
+            }
         }
 
         // ========== CAROUSEL FUNCTIONS ==========
@@ -809,7 +864,13 @@
             const images = Array.from(track.querySelectorAll('img')).filter(img => img.style.display !== 'none');
             const totalImages = images.length;
             
-            if (totalImages === 0) return;
+            const counter = document.getElementById(`galleryCounter_${year}`);
+            track.parentElement.hidden = !totalImages;
+            if (!totalImages) {
+                counter.textContent = 'Zatiaľ bez fotiek';
+                carouselState[year].currentIndex = 0;
+                return;
+            }
             
             const imagesPerView = window.innerWidth <= 768 ? 1 : 3;
             const maxIndex = Math.max(0, totalImages - imagesPerView);
@@ -818,16 +879,23 @@
             if (carouselState[year].currentIndex < 0) carouselState[year].currentIndex = 0;
             if (carouselState[year].currentIndex > maxIndex) carouselState[year].currentIndex = maxIndex;
             
-            const offset = -(carouselState[year].currentIndex * (100 / imagesPerView));
-            track.style.transform = `translateX(${offset}%)`;
-            
-            const counter = document.getElementById(`galleryCounter_${year}`);
+            const index = carouselState[year].currentIndex;
+            const offset = images[index].offsetLeft - images[0].offsetLeft;
+            track.style.transform = `translateX(-${offset}px)`;
+            const prev = track.parentElement.querySelector('.prev');
+            const next = track.parentElement.querySelector('.next');
+            prev.hidden = index === 0;
+            next.hidden = index === maxIndex;
             if (counter) {
                 const start = carouselState[year].currentIndex + 1;
                 const end = Math.min(carouselState[year].currentIndex + imagesPerView, totalImages);
                 counter.textContent = `${start}-${end} z ${totalImages}`;
             }
         }
+
+        window.addEventListener('resize', () => {
+            for (const year of Object.keys(carouselState)) moveCarousel(year,0);
+        });
 
         // ========== MODAL & GALLERY FUNCTIONS ==========
         let modalImages = [];
@@ -841,7 +909,7 @@
             
             // Nájdi index aktuálneho obrázka
             modalImages = Array.from(document.querySelectorAll('.podium-place img, .gallery-track img'))
-                .filter(img => img.style.display !== 'none')
+                .filter(img => img.style.display !== 'none' && img.getAttribute('src'))
                 .map(img => img.src);
             currentModalIndex = modalImages.indexOf(src);
             document.body.style.overflow = 'hidden';
@@ -873,79 +941,156 @@
         // Definuj funkcie PRED Firebase načítaním
         let isAdminLoggedIn = false;
 
-        // Načítanie a vykreslenie tabuľky
-        window.renderStandingsTable = function(year, data, adminMode = false) {
-            const tbody = document.getElementById(`standingsTableBody_${year}`);
-            if (!tbody) {
-                console.error(`Tabuľka tbody pre rok ${year} nenájdená!`);
-                return;
+        // Každý ročník má samostatný koncept, ktorý prežije aj aktualizáciu z Firebase.
+        const drafts = Object.create(null);
+        const saving = new Set();
+        const keyOf = name => name.trim().replace(/\s+/g,' ').toLocaleLowerCase('sk');
+        const byPoints = (a,b) => parseFloat(b.points) - parseFloat(a.points);
+        const firestore = () => import("https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js");
+        function editRows(year) {
+            return drafts[year] ??= window.standingsData[year].map(row => ({...row}));
+        }
+        function draftStatus(year) {
+            document.getElementById('draft_'+year).textContent = drafts[year]
+                ? 'Neuložené zmeny. Pri uložení sa tímy zoradia podľa bodov.' : '';
+        }
+        window.addEventListener('beforeunload', event => {
+            if (Object.keys(drafts).length || uploading.size) {
+                event.preventDefault();
+                event.returnValue = '';
             }
-            
-            tbody.innerHTML = '';
-            
-            if (!data || data.length === 0) {
-                console.warn(`Žiadne dáta na zobrazenie pre rok ${year}`);
-                tbody.innerHTML = '<tr><td colspan="3" style="text-align: center; padding: 20px; color: #999;">Žiadne dáta</td></tr>';
-                return;
+        });
+
+        window.renderStandingsTable = function(year, data, admin = false) {
+            const body = document.getElementById('standingsTableBody_'+year);
+            if (!body) return;
+            const head = body.closest('table').tHead.rows[0];
+            if (admin && head.cells.length === 3) {
+                const th = document.createElement('th');
+                th.className = 'admin-delete';
+                head.append(th);
+            } else if (!admin && head.cells.length === 4) head.deleteCell(3);
+            body.replaceChildren();
+            const rows = admin ? drafts[year] ?? data : data;
+            if (admin) draftStatus(year);
+            if (!rows.length) {
+                const cell = body.insertRow().insertCell();
+                cell.colSpan = head.cells.length;
+                cell.textContent = 'Zatiaľ bez výsledkov';
             }
-            
-            data.forEach((team, index) => {
-                const row = document.createElement('tr');
-                if (index < 3) row.classList.add('top-3');
-                if (adminMode) row.classList.add('admin-mode');
-                
-                const position = index + 1;
-                
-                row.innerHTML = `
-                    <td>${position}</td>
-                    <td ${adminMode ? 'contenteditable="true"' : ''}>${team.name}</td>
-                    <td ${adminMode ? 'contenteditable="true"' : ''}>${team.points}</td>
-                    ${adminMode ? `<td><button class="row-delete" onclick="window.deleteStandingsRow('${year}', this)">×</button></td>` : ''}
-                `;
-                
-                tbody.appendChild(row);
+            rows.forEach((team,i) => {
+                const row = body.insertRow();
+                if (i < 3) row.classList.add('top-3');
+                row.insertCell().textContent = i+1;
+                for (const field of ['name','points']) {
+                    const cell = row.insertCell();
+                    cell.textContent = team[field];
+                    if (!admin) continue;
+                    cell.contentEditable = 'plaintext-only';
+                    cell.setAttribute('aria-label', (field === 'name' ? 'Tím ' : 'Body ') + (i+1));
+                    cell.oninput = () => {
+                        editRows(year)[i][field] = cell.textContent;
+                        draftStatus(year);
+                    };
+                    cell.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); cell.blur(); } };
+                }
+                if (admin) {
+                    row.classList.add('admin-mode');
+                    const remove = document.createElement('button');
+                    remove.className = 'row-delete';
+                    remove.textContent = '×';
+                    remove.title = 'Odstrániť tím';
+                    remove.onclick = () => {
+                        editRows(year).splice(i,1);
+                        renderStandingsTable(year,drafts[year],true);
+                    };
+                    row.insertCell().append(remove);
+                }
             });
-            
-            console.log(`✅ Tabuľka pre rok ${year} vykreslená:`, data.length, 'tímov');
+        };
+        function addStandingsRow(year) {
+            const rows = editRows(year);
+            rows.push({name:'',points:'0b'});
+            renderStandingsTable(year,rows,true);
+            document.querySelector(`#standingsTableBody_${year} tr:last-child td:nth-child(2)`).focus();
         }
-        // Pridanie nového riadku
-        window.addStandingsRow = function(year) {
-            if (!window.standingsData[year]) window.standingsData[year] = [];
-            window.standingsData[year].push({ name: 'Nový tím', points: '0b' });
-            window.renderStandingsTable(year, window.standingsData[year], true);
+        function sortedRows(rows) {
+            const seen = new Set();
+            return rows.map(({name,points}, i) => {
+                const key = keyOf(name);
+                if (!key || seen.has(key)) throw Error(`Riadok ${i+1} má prázdny alebo duplicitný názov tímu.`);
+                seen.add(key);
+                const value = String(points).trim();
+                if (!/^\d+\s*b?$/i.test(value) || !Number.isSafeInteger(parseInt(value,10)))
+                    throw Error(`Skontroluj body tímu ${name}. Zadaj napríklad 125 alebo 125b.`);
+                return {name:name.trim(),points:parseInt(value,10)+'b'};
+            }).sort(byPoints);
         }
-
-        // Odstránenie riadku
-        window.deleteStandingsRow = function(year, button) {
-            const row = button.closest('tr');
-            const index = Array.from(row.parentElement.children).indexOf(row);
-            window.standingsData[year].splice(index, 1);
-            window.renderStandingsTable(year, window.standingsData[year], true);
-        }
-
-        // Uloženie zmien do Firebase
-        window.saveStandings = async function(year) {
-            const tbody = document.getElementById(`standingsTableBody_${year}`);
-            const rows = tbody.querySelectorAll('tr');
-            
-            window.standingsData[year] = Array.from(rows).map((row, index) => ({
-                name: row.cells[1].textContent.trim(),
-                points: row.cells[2].textContent.trim()
-            }));
-
+        function sortStandings(year) {
             try {
-                const { doc, setDoc } = await import("https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js");
-                const fieldName = `standings_${year}`.replace(/\//g, '-');
-                await setDoc(doc(window.db, "web_content", "hall_of_fame"), {
-                    [fieldName]: window.standingsData[year]
-                }, { merge: true });
-                
-                alert(`✅ Poradie pre sezónu ${year} bolo úspešne uložené!`);
-                window.renderStandingsTable(year, window.standingsData[year], true);
-            } catch (error) {
-                console.error('Chyba pri ukladaní:', error);
-                alert('❌ Chyba pri ukladaní poradia');
+                drafts[year] = sortedRows(editRows(year));
+                renderStandingsTable(year,drafts[year],true);
+            } catch (e) { alert(e.message); }
+        }
+        async function saveStandings(year) {
+            if (saving.has(year)) return;
+            saving.add(year);
+            try {
+                const original = JSON.stringify(editRows(year));
+                const rows = sortedRows(drafts[year]);
+                if (!rows.length && !confirm('Uložiť prázdnu tabuľku?')) return;
+                const {doc,setDoc} = await firestore();
+                await setDoc(doc(window.db,'web_content','hall_of_fame'),{['standings_'+year]:rows},{merge:true});
+                if (JSON.stringify(drafts[year]) === original) {
+                    delete drafts[year];
+                    renderStandingsTable(year,rows,document.body.classList.contains('admin-mode'));
+                    document.getElementById('draft_'+year).textContent = 'Poradie je uložené.';
+                }
+            } catch (e) { alert('Poradie sa nepodarilo uložiť. '+e.message); }
+            finally { saving.delete(year); }
+        }
+
+        function studioRanking(data,year) {
+            const season = data.seasonRankingSeason ?? data.season;
+            if (String(season) !== String(year)) throw Error('Sezóna v súbore nesedí s vybraným ročníkom.');
+            if (Array.isArray(data.seasonRanking) && data.seasonRanking.length)
+                return sortedRows(data.seasonRanking.map(t => ({name:t.team,points:t.totalPoints})));
+            if (data.format !== 'quizbrothers-statistics' || data.version !== 1 || !Array.isArray(data.quizzes))
+                throw Error('V Štatistikách Studia použi „Exportovať všetky…“.');
+            const totals = new Map(), ids = new Set();
+            for (const quiz of data.quizzes) {
+                const ranking = quiz.final_ranking;
+                if (!Array.isArray(ranking) || !ranking.length) throw Error('Chýba konečné poradie kola.');
+                const id = quiz.statistics_run_id || JSON.stringify(quiz);
+                if (id && ids.has(id)) throw Error('Duplicitné kolo v exporte.');
+                ids.add(id);
+                const seen = new Set();
+                for (const {team,position} of ranking) {
+                    const key = keyOf(team);
+                    if (!key || seen.has(key) || !Number.isInteger(position) || position<1 || position>ranking.length)
+                        throw Error('Neplatné poradie alebo duplicitný tím v kole.');
+                    seen.add(key);
+                    if (!totals.has(key)) totals.set(key,{name:team.trim(),points:0});
+                    totals.get(key).points += ranking.length+1-position;
+                }
             }
+            if (!totals.size) throw Error('Export je prázdny.');
+            return sortedRows([...totals.values()]);
+        }
+        async function importStandings(year,input) {
+            const file = input.files[0];
+            input.value = '';
+            if (!file) return;
+            try {
+                if (file.size > 64*1024*1024) throw Error('Súbor je väčší ako 64 MB.');
+                const data = JSON.parse(await file.text());
+                const rows = studioRanking(data,year);
+                const info = data.seasonRanking ? 'Celkové poradie' :
+                    `Počet kôl: ${data.quizzes.length}. Ručné korekcie sezónnych bodov treba doplniť.`;
+                if (!confirm(`${data.location || ''} ${year} · ${rows.length} tímov\n${info}\nNahradiť rozpísané poradie? Zverejní sa až po uložení.`)) return;
+                drafts[year] = rows;
+                renderStandingsTable(year,rows,true);
+            } catch (e) { alert('Import sa nepodaril. '+e.message); }
         }
 
         // Sledovanie admin módu
@@ -972,6 +1117,7 @@
                 document.getElementById('addSeasonBottom')?.classList.add('show');
             } else if (!isAdmin && isAdminLoggedIn) {
                 isAdminLoggedIn = false;
+                for (const key of Object.keys(drafts)) delete drafts[key];
                 // Skry admin tlačidlá pre všetky sezóny
                 window.currentSeasons.forEach(year => {
                     const adminControls = document.getElementById(`standingsAdminControls_${year}`);
@@ -991,6 +1137,163 @@
             }
         }
 
+        // Malý index obsahuje iba verzie. Fotografie sa načítavajú jednotlivo.
+        const uploading = new Set();
+        let photos = {};
+        const photoDoc = (api,year,slot) => api.doc(window.db,'web_content',`hall_${year}_${slot}`);
+        const photoIndex = api => api.doc(window.db,'web_content','hall_photos');
+        function photoSlots(year) {
+            return Object.keys(photos[year] || {}).filter(k => /^(p[123]|g\d{13}_[a-f0-9]+)$/.test(k)).sort();
+        }
+        async function initPhotos() {
+            const api = await firestore();
+            api.onSnapshot(photoIndex(api), snap => {
+                photos = snap.data() || {};
+                refreshPhotos();
+            }, () => document.getElementById('seasonStatus').textContent = 'Fotky sa nepodarilo načítať.');
+        }
+        const visiblePhotos = new IntersectionObserver(entries => {
+            for (const {target,isIntersecting} of entries) {
+                if (!isIntersecting) continue;
+                visiblePhotos.unobserve(target);
+                loadPhoto(target);
+            }
+        }, {rootMargin:'350px'});
+
+        async function loadPhoto(img) {
+            const {year,slot,version} = img.dataset;
+            try {
+                const api = await firestore();
+                const snap = await api.getDoc(photoDoc(api,year,slot));
+                const bytes = snap.data()?.image;
+                if (!bytes) throw Error('Chýba fotografia');
+                if (!img.isConnected || version !== img.dataset.version) return;
+                img.classList.remove('uncropped');
+                img.style.display = '';
+                img.src = 'data:image/webp;base64,' + bytes.toBase64();
+            } catch (e) {
+                console.error(e);
+                if (img.isConnected) img.alt = 'Fotku sa nepodarilo načítať';
+            }
+        }
+        function observePhoto(img,year,slot) {
+            const version = photos[year]?.[slot];
+            if (version === img.dataset.version) return;
+            visiblePhotos.unobserve(img);
+            if (!version) {
+                delete img.dataset.version;
+                img.removeAttribute('src');
+                if (archive.some(y => String(y) === String(year))) img.src = `${year}/${slot[1]}miesto.webp`;
+                return;
+            }
+            Object.assign(img.dataset,{year,slot,version});
+            visiblePhotos.observe(img);
+        }
+        function loadGallery(year) {
+            const track = document.getElementById('galleryTrack_'+year);
+            if (!track) return;
+            const slots = photoSlots(year).filter(key => key.startsWith('g'));
+            for (const img of track.querySelectorAll('img[data-slot]')) {
+                if (!slots.includes(img.dataset.slot)) {
+                    visiblePhotos.unobserve(img);
+                    img.remove();
+                }
+            }
+            slots.forEach((slot,i) => {
+                let img = track.querySelector(`[data-slot="${slot}"]`);
+                if (!img) {
+                    img = new Image();
+                    img.onclick = () => openModal(img.src);
+                    track.append(img);
+                }
+                img.alt = 'Nahratá fotka '+(i+1);
+                observePhoto(img,year,slot);
+            });
+            moveCarousel(year,0);
+        }
+        function refreshPhotos() {
+            for (const year of window.currentSeasons) {
+                const list = document.getElementById('removeList_'+year);
+                if (!list) continue;
+                for (const n of [1,2,3]) observePhoto(document.getElementById(`photo_${year}_${n}`),year,'p'+n);
+                const slots = photoSlots(year);
+                const selected = list.value;
+                list.replaceChildren();
+                let i = 0;
+                for (const slot of slots) list.add(new Option(slot[0]==='p' ? slot[1]+'. miesto' : 'Nahratá fotka '+(++i), slot));
+                if (slots.includes(selected)) list.value = selected;
+                list.hidden = document.getElementById('removePhoto_'+year).hidden = !slots.length;
+                if (!document.getElementById('gallery_'+year).classList.contains('collapsed')) loadGallery(year);
+            }
+        }
+        function pickPhotos(year,slot) {
+            if (uploading.has(year)) return;
+            const input = document.getElementById('files_'+year);
+            input.dataset.slot = slot;
+            input.multiple = slot === 'gallery';
+            input.click();
+        }
+        async function compressedPhoto(file) {
+            if (!['image/jpeg','image/webp','image/png'].includes(file.type) || file.size > 25*1024*1024)
+                throw Error('Použi JPG, PNG alebo WebP do 25 MB.');
+            const bitmap = await createImageBitmap(file);
+            try {
+                const canvas = document.createElement('canvas');
+                for (const edge of [1800,1440,1080,800]) {
+                    const scale = Math.min(1,edge/Math.max(bitmap.width,bitmap.height));
+                    canvas.width = Math.max(1,Math.round(bitmap.width*scale));
+                    canvas.height = Math.max(1,Math.round(bitmap.height*scale));
+                    canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+                    const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/webp',0.84));
+                    if (blob?.type !== 'image/webp') throw Error('Pre tento formát použi aktuálny Chrome alebo Edge.');
+                    if (blob.size <= 700000) return new Uint8Array(await blob.arrayBuffer());
+                }
+                throw Error('Fotografia je príliš veľká.');
+            } finally { bitmap.close(); }
+        }
+        async function uploadPhotos(year,input) {
+            const files = Array.from(input.files);
+            const slot = input.dataset.slot;
+            input.value = '';
+            if (!files.length || uploading.has(year)) return;
+            if (!confirm(`Zverejniť ${files.length} fotiek v sezóne ${year}? ` +
+                (slot === 'gallery' ? 'Pridajú sa do galérie.' : 'Fotka nahradí obrázok na pódiu pre '+slot[1]+'. miesto.'))) return;
+            uploading.add(year);
+            const status = text => document.getElementById('photosStatus_'+year).textContent = text;
+            let done = 0;
+            try {
+                const api = await firestore();
+                for (const file of files) {
+                    status(`Nahrávam ${done+1} z ${files.length}…`);
+                    const image = api.Bytes.fromUint8Array(await compressedPhoto(file));
+                    const version = crypto.randomUUID().replaceAll('-','');
+                    const key = slot === 'gallery' ? `g${Date.now()}_${version}` : slot;
+                    const batch = api.writeBatch(window.db);
+                    batch.set(photoDoc(api,year,key),{image});
+                    batch.set(photoIndex(api),{[year]:{[key]:version}},{merge:true});
+                    await batch.commit();
+                    done++;
+                }
+                status(`Zverejnené fotky: ${done}.`);
+                if (slot === 'gallery' && document.getElementById('gallery_'+year).classList.contains('collapsed'))
+                    toggleCollapse('gallery_'+year);
+            } catch (e) {
+                status(`Zverejnené: ${done}/${files.length}. Chyba pri ${files[done]?.name}: ${e.message}`);
+            } finally { uploading.delete(year); }
+        }
+        async function removePhoto(year) {
+            const list = document.getElementById('removeList_'+year);
+            const slot = list.value;
+            if (!photoSlots(year).includes(slot) || !confirm('Odstrániť fotku – '+list.selectedOptions[0].text+'?')) return;
+            try {
+                const api = await firestore();
+                const batch = api.writeBatch(window.db);
+                batch.delete(photoDoc(api,year,slot));
+                batch.set(photoIndex(api),{[year]:{[slot]:api.deleteField()}},{merge:true});
+                await batch.commit();
+            } catch (e) { alert('Fotku sa nepodarilo odstrániť. '+e.message); }
+        }
+
         // Pravidelná kontrola admin módu
         setInterval(checkAdminMode, 500);
     </script>
@@ -999,18 +1302,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app-check.js";
-        import { getFirestore, doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
-        import { getAuth } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-
-        function isAdmin() {
-            try {
-                const a = getAuth();
-                return !!(a && a.currentUser);
-            } catch (e) {
-                return false;
-            }
-        }
-
+        import { getFirestore, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
         const firebaseConfig = {
             apiKey: "AIzaSyCgKeENYtYJWf2_DZOw4irg6GPLq3XKhEc",
             authDomain: "quizbrothers-rezervacia.firebaseapp.com",
@@ -1037,245 +1329,107 @@
         window.standingsData = {};
         window.currentSeasons = [...archive];
 
-        function loadWebContent() {
-            const contentDoc = doc(db, "web_content", "hall_of_fame");
-            onSnapshot(contentDoc, (docSnap) => {
-                if (docSnap.exists()) {
-                    const data = docSnap.data();
-                    if (data.hall_of_fame_title) document.getElementById('hall_of_fame_title').textContent = data.hall_of_fame_title.replace(/^🏆\s*/, '');
-                    if (data.hall_of_fame_subtitle) document.getElementById('hall_of_fame_subtitle').textContent = data.hall_of_fame_subtitle;
-                    
-                    window.currentSeasons = seasonList(data.seasons);
-
-                    // Načítaj dáta pre všetky sezóny
-                    window.currentSeasons.forEach(year => {
-                        const fieldName = `standings_${year}`.replace(/\//g, '-');
-                        
-                        // Pre staršie roky VŽDY použij finálne výsledky (prepíš Firebase)
-                        if (year === "2019-2020") {
-                            const finalStandings2019_2020 = [
-                                { name: "Sprostáci", points: "145b" },
-                                { name: "Starci na chmeli", points: "143b" },
-                                { name: "Originály", points: "124b" },
-                                { name: "Divoké pušky", points: "117b" },
-                                { name: "Zobor", points: "114b" },
-                                { name: "Fontána", points: "97b" },
-                                { name: "Gemersko", points: "91b" },
-                                { name: "Sekery", points: "14b" },
-                                { name: "Blek Panter", points: "12b" },
-                                { name: "Slanci", points: "6b" },
-                                { name: "Kamene", points: "3b" }
-                            ];
-                            window.standingsData[year] = finalStandings2019_2020;
-                            if (isAdmin()) {
-                                setDoc(doc(db, "web_content", "hall_of_fame"), {
-                                    [fieldName]: finalStandings2019_2020
-                                }, { merge: true });
-                            }
-                            console.log('✅ Finálne poradie pre 2019-2020 nastavené');
-                        } else if (year === "2018-2019") {
-                            const finalStandings2018_2019 = [
-                                { name: "Sprostáci", points: "150b" },
-                                { name: "Divoké Pušky", points: "130b" },
-                                { name: "FC Barcelona", points: "129b" },
-                                { name: "Fontána", points: "122b" },
-                                { name: "Gemersko", points: "114b" },
-                                { name: "Vakididi", points: "47b" },
-                                { name: "Bláznivé strely", points: "28b" },
-                                { name: "Experti", points: "21b" },
-                                { name: "Rockeri", points: "20b" },
-                                { name: "Kamene", points: "18b" },
-                                { name: "Fernetky", points: "10b" },
-                                { name: "Španielske Mušky", points: "8b" },
-                                { name: "MB", points: "7b" },
-                                { name: "DUO", points: "7b" }
-                            ];
-                            window.standingsData[year] = finalStandings2018_2019;
-                            if (isAdmin()) {
-                                setDoc(doc(db, "web_content", "hall_of_fame"), {
-                                    [fieldName]: finalStandings2018_2019
-                                }, { merge: true });
-                            }
-                            console.log('✅ Finálne poradie pre 2018-2019 nastavené');
-                        } else if (data[fieldName] && Array.isArray(data[fieldName]) && data[fieldName].length > 0) {
-                            console.log(`📊 Načítané dáta pre ${year}:`, data[fieldName].length, 'tímov');
-                            window.standingsData[year] = data[fieldName];
-                        } else if (year === 2025) {
-                            // Pre rok 2025 vytvor defaultné dáta ak neexistujú
-                            console.log('⚠️ Žiadne dáta v Firebase pre 2025, používam defaultné');
-                            const defaultStandings = [
-                                { name: "Piči Zla", points: "179b" },
-                                { name: "Mušky", points: "162b" },
-                                { name: "Guru Team", points: "141b" },
-                                { name: "Sprostáci", points: "124b" },
-                                { name: "Divoké Pušky", points: "123b" },
-                                { name: "Fénixov rád", points: "100b" },
-                                { name: "STIBU", points: "91b" },
-                                { name: "Žolíci", points: "59b" },
-                                { name: "Gen Z", points: "50b" },
-                                { name: "Fontána", points: "48b" },
-                                { name: "Nevídali", points: "17b" },
-                                { name: "Kométy", points: "7b" },
-                                { name: "Gruppa ABC", points: "3b" },
-                                { name: "Fantastic 5", points: "1b" }
-                            ];
-                            
-                            window.standingsData[2025] = defaultStandings;
-                            
-                            if (isAdmin()) {
-                                setDoc(doc(db, "web_content", "hall_of_fame"), {
-                                    standings_2025: defaultStandings,
-                                    seasons: window.currentSeasons
-                                }, { merge: true }).then(() => {
-                                    console.log('✅ Defaultné poradie pre 2025 uložené do Firebase');
-                                }).catch(err => {
-                                    console.error('❌ Chyba pri ukladaní:', err);
-                                });
-                            }
-                        } else if (year === 2024) {
-                            // Pre rok 2024 vytvor defaultné dáta ak neexistujú
-                            console.log('⚠️ Žiadne dáta v Firebase pre 2024, používam defaultné');
-                            const defaultStandings2024 = [
-                                { name: "Mušky", points: "154b" },
-                                { name: "Guru Team", points: "140b" },
-                                { name: "Sprostáci", points: "115b" },
-                                { name: "Divoké Pušky", points: "105b" },
-                                { name: "STIBU", points: "94b" },
-                                { name: "Fontána", points: "77b" },
-                                { name: "Žolíci", points: "64b" },
-                                { name: "Ví-ťa-zi", points: "24b" },
-                                { name: "Tuli Tuli", points: "18b" },
-                                { name: "Šugibanda", points: "17b" },
-                                { name: "Čipmankovia", points: "15b" },
-                                { name: "Quiztieri", points: "7b" },
-                                { name: "Piči Zla", points: "7b" },
-                                { name: "Old School", points: "3b" },
-                                { name: "KGB", points: "1b" }
-                            ];
-                            
-                            window.standingsData[2024] = defaultStandings2024;
-                            
-                            if (isAdmin()) {
-                                setDoc(doc(db, "web_content", "hall_of_fame"), {
-                                    standings_2024: defaultStandings2024,
-                                    seasons: window.currentSeasons
-                                }, { merge: true }).then(() => {
-                                    console.log('✅ Defaultné poradie pre 2024 uložené do Firebase');
-                                }).catch(err => {
-                                    console.error('❌ Chyba pri ukladaní:', err);
-                                });
-                            }
-                        } else if (year === 2023) {
-                            // Pre rok 2023 vytvor defaultné dáta ak neexistujú
-                            console.log('⚠️ Žiadne dáta v Firebase pre 2023, používam defaultné');
-                            const defaultStandings2023 = [
-                                { name: "Mušky", points: "109b" },
-                                { name: "Guru Team", points: "100b" },
-                                { name: "Sprostáci", points: "87b" },
-                                { name: "Divoké Pušky", points: "79b" },
-                                { name: "Žolíci", points: "65b" },
-                                { name: "Fontána", points: "57b" },
-                                { name: "Šugibanda", points: "25b" },
-                                { name: "Tuli Tuli", points: "18b" },
-                                { name: "Mladá Matica", points: "8b" },
-                                { name: "Stalaktity", points: "8b" },
-                                { name: "Lúzri", points: "2b" }
-                            ];
-                            
-                            window.standingsData[2023] = defaultStandings2023;
-                            
-                            const updatedSeasons = window.currentSeasons.includes(2023) 
-                                ? window.currentSeasons 
-                                : [...window.currentSeasons, 2023];
-                            
-                            if (isAdmin()) {
-                                setDoc(doc(db, "web_content", "hall_of_fame"), {
-                                    standings_2023: defaultStandings2023,
-                                    seasons: updatedSeasons
-                                }, { merge: true }).then(() => {
-                                    console.log('✅ Defaultné poradie pre 2023 uložené do Firebase');
-                                    window.currentSeasons = updatedSeasons;
-                                }).catch(err => {
-                                    console.error('❌ Chyba pri ukladaní:', err);
-                                });
-                            } else {
-                                window.currentSeasons = updatedSeasons;
-                            }
-                        } else if (year === 2022) {
-                            // Pre rok 2022 vytvor defaultné dáta ak neexistujú
-                            console.log('⚠️ Žiadne dáta v Firebase pre 2022, používam defaultné');
-                            const defaultStandings2022 = [
-                                { name: "No Name", points: "75b" },
-                                { name: "Sprostáci", points: "67,5b" },
-                                { name: "Fontána", points: "67b" },
-                                { name: "Divoké pušky", points: "49b" },
-                                { name: "Mušky", points: "43b" },
-                                { name: "No Tááák", points: "35b" },
-                                { name: "Šugibanda", points: "28b" },
-                                { name: "Žolíci", points: "11b" },
-                                { name: "Alpha", points: "4b" }
-                            ];
-                            
-                            window.standingsData[2022] = defaultStandings2022;
-                            
-                            const updatedSeasons2022 = window.currentSeasons.includes(2022) 
-                                ? window.currentSeasons 
-                                : [...window.currentSeasons, 2022];
-                            
-                            if (isAdmin()) {
-                                setDoc(doc(db, "web_content", "hall_of_fame"), {
-                                    standings_2022: defaultStandings2022,
-                                    seasons: updatedSeasons2022
-                                }, { merge: true }).then(() => {
-                                    console.log('✅ Defaultné poradie pre 2022 uložené do Firebase');
-                                    window.currentSeasons = updatedSeasons2022;
-                                }).catch(err => {
-                                    console.error('❌ Chyba pri ukladaní:', err);
-                                });
-                            } else {
-                                window.currentSeasons = updatedSeasons2022;
-                            }
-                        } else if (year === "2020-2021") {
-                            // COVID sezóna - žiadne dáta, špeciálny dizajn
-                            console.log('⚠️ COVID-19 sezóna 2020-2021 - žiadne výsledky');
-                            window.standingsData[year] = [];
-                        }
-                    });
-                } else {
-                    console.warn('⚠️ Firebase dokument neexistuje, vytváram defaultné dáta');
-                    const defaultStandings = [
-                        { name: "Piči Zla", points: "179b" },
-                        { name: "Mušky", points: "162b" },
-                        { name: "Guru Team", points: "141b" },
-                        { name: "Sprostáci", points: "124b" },
-                        { name: "Divoké Pušky", points: "123b" },
-                        { name: "Fénixov rád", points: "100b" },
-                        { name: "STIBU", points: "91b" },
-                        { name: "Žolíci", points: "59b" },
-                        { name: "Gen Z", points: "50b" },
-                        { name: "Fontána", points: "48b" },
-                        { name: "Nevídali", points: "17b" },
-                        { name: "Kométy", points: "7b" },
-                        { name: "Gruppa ABC", points: "3b" },
-                        { name: "Fantastic 5", points: "1b" }
-                    ];
-                    
-                    window.standingsData[2025] = defaultStandings;
-                    
-                    if (isAdmin()) {
-                        setDoc(doc(db, "web_content", "hall_of_fame"), {
-                            standings_2025: defaultStandings,
-                            seasons: window.currentSeasons
-                        }, { merge: true });
-                    }
-                }
-                
-                // Po načítaní dát z Firebase vykresli sezóny
-                window.renderSeasons();
-            });
-        }
-
-        loadWebContent();
+        // Archív je iba lokálna záloha. Čítanie stránky nič nezapisuje.
+        const fallback = {
+            '2019-2020': [
+{ name: "Sprostáci", points: "145b" },
+                { name: "Starci na chmeli", points: "143b" },
+                { name: "Originály", points: "124b" },
+                { name: "Divoké pušky", points: "117b" },
+                { name: "Zobor", points: "114b" },
+                { name: "Fontána", points: "97b" },
+                { name: "Gemersko", points: "91b" },
+                { name: "Sekery", points: "14b" },
+                { name: "Blek Panter", points: "12b" },
+                { name: "Slanci", points: "6b" },
+                { name: "Kamene", points: "3b" }
+            ],
+            '2018-2019': [
+{ name: "Sprostáci", points: "150b" },
+                { name: "Divoké Pušky", points: "130b" },
+                { name: "FC Barcelona", points: "129b" },
+                { name: "Fontána", points: "122b" },
+                { name: "Gemersko", points: "114b" },
+                { name: "Vakididi", points: "47b" },
+                { name: "Bláznivé strely", points: "28b" },
+                { name: "Experti", points: "21b" },
+                { name: "Rockeri", points: "20b" },
+                { name: "Kamene", points: "18b" },
+                { name: "Fernetky", points: "10b" },
+                { name: "Španielske Mušky", points: "8b" },
+                { name: "MB", points: "7b" },
+                { name: "DUO", points: "7b" }
+            ],
+            '2025': [
+{ name: "Piči Zla", points: "179b" },
+                { name: "Mušky", points: "162b" },
+                { name: "Guru Team", points: "141b" },
+                { name: "Sprostáci", points: "124b" },
+                { name: "Divoké Pušky", points: "123b" },
+                { name: "Fénixov rád", points: "100b" },
+                { name: "STIBU", points: "91b" },
+                { name: "Žolíci", points: "59b" },
+                { name: "Gen Z", points: "50b" },
+                { name: "Fontána", points: "48b" },
+                { name: "Nevídali", points: "17b" },
+                { name: "Kométy", points: "7b" },
+                { name: "Gruppa ABC", points: "3b" },
+                { name: "Fantastic 5", points: "1b" }
+            ],
+            '2024': [
+{ name: "Mušky", points: "154b" },
+                { name: "Guru Team", points: "140b" },
+                { name: "Sprostáci", points: "115b" },
+                { name: "Divoké Pušky", points: "105b" },
+                { name: "STIBU", points: "94b" },
+                { name: "Fontána", points: "77b" },
+                { name: "Žolíci", points: "64b" },
+                { name: "Ví-ťa-zi", points: "24b" },
+                { name: "Tuli Tuli", points: "18b" },
+                { name: "Šugibanda", points: "17b" },
+                { name: "Čipmankovia", points: "15b" },
+                { name: "Quiztieri", points: "7b" },
+                { name: "Piči Zla", points: "7b" },
+                { name: "Old School", points: "3b" },
+                { name: "KGB", points: "1b" }
+            ],
+            '2023': [
+{ name: "Mušky", points: "109b" },
+                { name: "Guru Team", points: "100b" },
+                { name: "Sprostáci", points: "87b" },
+                { name: "Divoké Pušky", points: "79b" },
+                { name: "Žolíci", points: "65b" },
+                { name: "Fontána", points: "57b" },
+                { name: "Šugibanda", points: "25b" },
+                { name: "Tuli Tuli", points: "18b" },
+                { name: "Mladá Matica", points: "8b" },
+                { name: "Stalaktity", points: "8b" },
+                { name: "Lúzri", points: "2b" }
+            ],
+            '2022': [
+{ name: "No Name", points: "75b" },
+                { name: "Sprostáci", points: "67,5b" },
+                { name: "Fontána", points: "67b" },
+                { name: "Divoké pušky", points: "49b" },
+                { name: "Mušky", points: "43b" },
+                { name: "No Tááák", points: "35b" },
+                { name: "Šugibanda", points: "28b" },
+                { name: "Žolíci", points: "11b" },
+                { name: "Alpha", points: "4b" }
+            ]
+        };
+        onSnapshot(doc(db, "web_content", "hall_of_fame"), snap => {
+            const data = snap.data() || {};
+            if (data.hall_of_fame_title) document.getElementById('hall_of_fame_title').textContent = data.hall_of_fame_title.replace(/^🏆\s*/, '');
+            if (data.hall_of_fame_subtitle) document.getElementById('hall_of_fame_subtitle').textContent = data.hall_of_fame_subtitle;
+            window.currentSeasons = seasonList(data.seasons);
+            for (const year of window.currentSeasons) {
+                const rows = data[`standings_${year}`];
+                window.standingsData[year] = Array.isArray(rows) ? rows : fallback[year] || [];
+            }
+            window.renderSeasons();
+        }, () => document.getElementById('seasonStatus').textContent = 'Poradie sa nepodarilo načítať. Obnov stránku.');
+        initPhotos();
     </script>
 
     <!-- Modal pre zväčšenie obrázkov -->
